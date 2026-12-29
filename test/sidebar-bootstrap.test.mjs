@@ -90,6 +90,35 @@ test("entry bootstrap filename matches its content and stays inlineable by Magpi
   assert.equal(name, versionedName(bytes));
 });
 
+test("entry holds first paint (wb-ready) until scripts load and magpie theme ready resolves", async () => {
+  const classes = [], elements = [];
+  let releaseTheme;
+  const themeReady = new Promise(resolve => { releaseTheme = resolve; });
+  const context = vm.createContext({ URL, Date: { now: () => 12345 }, location: { href: entry + "A" },
+    console: { error: () => {} },
+    magpie: { ready: themeReady },
+    document: { documentElement: { classList: { add: c => classes.push(c) } },
+      createElement: tag => ({ tag }), head: { append(node) { elements.push(node); } } }
+  });
+  const completed = vm.runInContext(source(), context);
+  elements[3].onload();
+  for (let i = 0; i < scripts.length; i++) {
+    await setImmediate();
+    elements.at(-1).onload();
+  }
+  await setImmediate();
+  assert.deepEqual(classes, [], "not revealed before theme ready");
+  releaseTheme({ tokens: {} });
+  await completed;
+  assert.deepEqual(classes, ["wb-ready"]);
+});
+
+test("package page keeps its frame alive and html hides booting content", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.magpie.page.keepAlive, true);
+  assert.ok(html().includes('html:not(.wb-ready) body > *{visibility:hidden}'));
+});
+
 test("bootstrap-only upgrade must execute the new loader even with a warm URL cache", async () => {
   const cache = new Map();
   assert.equal((await openRelease("A", release("A"), cache)).marker, "A");

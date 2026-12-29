@@ -2,8 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WorkBuddy Plus</title>
+  <!-- Hold first paint until theme tokens, stylesheets and the first board render are ready, so a fresh frame never flashes white or unstyled HTML. -->
+  <style>html{background:var(--magpie-bg,light-dark(#f5f6f8,#1b1c21));color-scheme:light dark}html:not(.wb-ready) body > *{visibility:hidden}</style>
   <!-- When bootstrap changes, add the new SHA-256 (first 12 hex digits) filename and update this reference. Keep old loaders for cached documents during upgrades. -->
-  <script src="_magpie/bridge.js"></script><script src="bootstrap-99dc251d2c6d.js" defer></script>
+  <script src="_magpie/bridge.js"></script><script src="bootstrap-16944662ae23.js" defer></script>
 </head>
 <body class="wb-board">
   <header>

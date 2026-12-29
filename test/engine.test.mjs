@@ -210,6 +210,28 @@ test("first_buddy is claimed before accepting tasks that depend on it", async t 
   assert.equal(p.seen.find(r => r.path === "/v2/report").body[0].userId, "u1");
 });
 
+test("first_buddy accepts a single task that had null progress and reads progress back before reporting", async t => {
+  for (const progressAfterAccept of [null, { current: 0, target: 1 }]) {
+    let accepted = false, reported = false, claimed = false;
+    const p = fixture(t, (path, request) => {
+      if (path === "/v2/activity/growth/tasks") {
+        if (request.headers["X-Client-Platform"]) return ok({ tasks: [] });
+        const status = claimed ? "claimed" : reported ? "completed" : accepted ? "accepted" : "not_accepted";
+        const progress = claimed || reported ? { current: 1, target: 1 } : accepted ? progressAfterAccept : null;
+        return ok({ tasks: [{ task_code: "first_buddy", title: "领取一只 Buddy", task_type: "single", accept_status: status, progress }] });
+      }
+      if (path.endsWith("/tasks/accept")) { accepted = true; return ok({ results: [{ task_code: "first_buddy", status: "accepted" }] }); }
+      if (path === "/v2/report") { reported = true; return ok({}); }
+      if (path.endsWith("/first_buddy/claim")) { claimed = true; return ok({ credit: 300 }); }
+      throw new Error("unexpected " + path);
+    });
+    p.context.task = "first_buddy";
+    await p.run("task");
+    assert.equal(claimed, true, `300-credit buddy claimed (progressAfterAccept=${JSON.stringify(progressAfterAccept)})`);
+    assert.equal(p.seen.filter(r => r.path === "/v2/report").length, 1);
+  }
+});
+
 test("a partially failed report resumes remaining events without repeating accepted ones", async t => {
   let sent = 0, attempts = 0;
   const p = fixture(t, path => {

@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { error, text } from "./i18n.mjs";
 
 export const specs = {
-  first_buddy: { kind: "chat" }, create_canvas: { kind: "canvas" }, template_5: { kind: "template" },
+  first_buddy: { kind: "chat", target: 1 }, create_canvas: { kind: "canvas" }, template_5: { kind: "template" },
   expert_5: { kind: "expert" }, Expert_team_use_3: { kind: "team" }, skill_1: { kind: "skill" },
   automation_1: { kind: "automation" }, playbook_prompt: { kind: "playbook" }, Expert_lighthouse: { kind: "lighthouse" },
   Hp_Appearance: { kind: "skin" }, chat_5: { kind: "chat" }, "Model_chat_GLM5.2": { kind: "glmchat" },

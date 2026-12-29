@@ -170,14 +170,19 @@ export async function perform(action, client, context) {
         // An accept can answer OK without taking: read the task back.
         task = (await tasks(true)).find(t => t.task_code === code) || task;
         if (task.accept_status === "not_accepted") { say("engine.notAcceptable", { title: task.title || code, detail: result?.message ? legacy(result.message) : "" }); return "open"; }
-        if (task.accept_status === "claimed") return "done";
-        if (completed(task)) return claim(task).then(() => "claimed");
+      } else {
+        if (!["accepted", "already_accepted"].includes(result?.status)) throw i18nError("engine.acceptFailed", { code, detail: result?.message || result?.status || ref("engine.missingAcceptReceipt") });
+        // The pre-accept snapshot often has progress: null; upstream creates
+        // the progress record on accept, so read the task back here too.
+        task = (await tasks()).find(t => t.task_code === code) || task;
       }
-      else if (!["accepted", "already_accepted"].includes(result?.status)) throw i18nError("engine.acceptFailed", { code, detail: result?.message || result?.status || ref("engine.missingAcceptReceipt") });
+      if (task.accept_status === "claimed") return "done";
+      if (completed(task)) return claim(task).then(() => "claimed");
     }
     if (code === "skill_share") return shareSkill(task);
-    // A mini-program task not yet counted has no progress to read; its own target stands in.
-    const had = task.progress?.target > 0 ? task.progress : spec.target ? { current: 0, target: spec.target } : null;
+    // A task not yet counted can lack progress even after accept; its known
+    // target (e.g. first_buddy's single chat) stands in.
+    const had = task.progress?.target > 0 ? task.progress : spec.target ? { current: Number(task.progress?.current) || 0, target: spec.target } : null;
     if (!had) throw i18nError("engine.missingProgress", { code });
     const key = reportKey(code);
     const amount = spec.night ? 1 : Math.max(0, had.target - had.current);
