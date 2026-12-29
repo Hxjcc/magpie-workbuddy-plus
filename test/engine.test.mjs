@@ -7,6 +7,7 @@ import { defaults, initialize, readJSON, calendar } from "../storage.mjs";
 import { WorkBuddyClient } from "../client.mjs";
 import { perform } from "../engine.mjs";
 import { buildEvents, specs } from "../events.mjs";
+import { taskBoard } from "../board.mjs";
 
 const ok = data => Response.json({ code: 0, data });
 const subscribeStatus = "/v2/activity/growth/subscribe-task/status";
@@ -244,6 +245,35 @@ test("a partially failed report resumes remaining events without repeating accep
   await p.run("tasks");
   assert.equal(sent, 3);
   assert.equal(attempts, 4);
+});
+
+test("Buddy_APP_Click is shown as auto and lights via the 5.12.3 desktop five-step chain after accept", async t => {
+  let accepted = false, reported = false, claimed = false;
+  const p = fixture(t, (path, request) => {
+    if (path.endsWith("/tasks")) {
+      if (request.headers["X-Client-Platform"]) return ok({ tasks: [] });
+      const status = claimed ? "claimed" : reported ? "completed" : accepted ? "accepted" : "not_accepted";
+      const progress = !accepted ? null : reported || claimed ? { current: 1, target: 1 } : { current: 0, target: 1 };
+      return ok({ tasks: [{ task_code: "Buddy_APP_Click", title: "体验 WorkBuddy 「发现应用」", task_type: "single", accept_status: status, progress, reward_credit: 50, reward_energy: 5, jump_url: "workbuddy://home?openBuddySwitcher=true" }] });
+    }
+    if (path.endsWith("/tasks/accept")) { accepted = true; return ok({ results: [{ task_code: "Buddy_APP_Click", status: "accepted" }] }); }
+    if (path === "/v2/report") {
+      assert.equal(request.headers["User-Agent"], "WorkBuddy/5.12.3 WorkBuddy/5.12.3 CLI/2.181.0");
+      assert.equal(request.headers["X-Domain"], "copilot.tencent.com");
+      assert.equal(request.body.length, 5);
+      assert.equal(request.body[0].ideVersion, "5.12.3");
+      assert.equal(request.body[2].isFirstPage, true);
+      assert.ok(!("mode" in request.body[1]), "5.12.3 show event omits mode");
+      reported = true; return ok({});
+    }
+    if (path.endsWith("/Buddy_APP_Click/claim")) { claimed = true; return ok({ credit: 50, energy: 5 }); }
+    throw new Error("unexpected " + path);
+  });
+  const view = taskBoard((await p.client.request("/v2/activity/growth/tasks")).tasks);
+  assert.equal(view.open.find(x => x.code === "Buddy_APP_Click")?.state, "auto");
+  p.context.task = "Buddy_APP_Click";
+  await p.run("task");
+  assert.equal(claimed, true);
 });
 
 test("a network failure stops a task round at the first task", async t => {

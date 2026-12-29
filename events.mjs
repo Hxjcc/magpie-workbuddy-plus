@@ -22,9 +22,11 @@ export const specs = {
   workstation_expert: { kind: "expert", expert: ["WorkspaceBuilder", "工作台搭建师"] },
   // Counted only from the desktop client's own reports: a whole chat as it
   // logs one, and the five steps of entering a Buddy app (企鹅教师助手, which
-  // lights both tasks).
+  // lights the Buddy app tasks). Buddy_APP_Click ("发现应用", 50 credit) only
+  // counts from a 5.12.3+ client fingerprint and the trimmed 5.12.3 fields.
   RichMeow_Chat: { kind: "deskchat", via: "desktop", target: 1 },
   Buddy_App: { kind: "buddyapp", via: "desktop" }, Buddy_App_QQ: { kind: "buddyapp", via: "desktop" },
+  Buddy_APP_Click: { kind: "buddyapp", via: "buddyapp", target: 1 },
   // A click on the library's introduction, as the web app reports it.
   Library_read: { kind: "library", via: "web", target: 1 },
   // Sharing a skill creates a real share channel before its two events are
@@ -114,6 +116,18 @@ export function channel(via, account) {
       timestamp: now, presentAt: now, qimei36: device(a.uid, "qimei")
     }
   };
+  if (via === "buddyapp") {
+    // WorkBuddy CN 5.12.3 (CLI 2.181.0) fingerprint for the discover-apps task.
+    const desktop = channel("desktop", account);
+    return {
+      base: desktop.base,
+      headers: { ...node, "User-Agent": "WorkBuddy/5.12.3 WorkBuddy/5.12.3 CLI/2.181.0", "X-Domain": "copilot.tencent.com" },
+      stamp: {
+        ...desktop.stamp, releaseDate: 1796233767233, commit: "ecf7b820832c1ea9d8139651012fe64f67514636",
+        ideVersion: "5.12.3", extVersion: "5.12.3", osVersion: "10.0.26220", cpuCores: 20, memorySize: 24
+      }
+    };
+  }
   if (via === "web") {
     const agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
     return {
@@ -166,11 +180,15 @@ export function buildEvents(account, spec, index = 0) {
       ];
     }
     case "buddyapp": {
-      const app = { mode: "LOCAL", buddyId: "cb_y5Dy46tPQGGWtueMxXbe", buddyName: "企鹅教师助手" }, element = { elementId: app.buddyId, elementName: app.buddyName };
+      const app = { buddyId: "cb_y5Dy46tPQGGWtueMxXbe", buddyName: "企鹅教师助手" }, element = { elementId: app.buddyId, elementName: app.buddyName };
+      // 5.12.3's own call sites: show/enter carry only element fields (+position,
+      // isFirstPage), and auth/skip carry element + buddy fields with mode LOCAL.
       return [
-        { eventCode: "buddyapp_discover_click", ...app }, { eventCode: "buddyapp_show", ...app, ...element, position: 2 },
-        { eventCode: "buddyapp_enter_click", ...app, ...element, position: 2, isFirstPage: true },
-        { eventCode: "buddyapp_auth_confirm_click", ...app, ...element }, { eventCode: "buddyapp_bindaccount_skip_click", ...app, ...element }
+        { eventCode: "buddyapp_discover_click", mode: "LOCAL", ...app },
+        { eventCode: "buddyapp_show", ...element, position: 2 },
+        { eventCode: "buddyapp_enter_click", ...element, position: 2, isFirstPage: true },
+        { eventCode: "buddyapp_auth_confirm_click", mode: "LOCAL", ...element, ...app },
+        { eventCode: "buddyapp_bindaccount_skip_click", mode: "LOCAL", ...element, ...app }
       ];
     }
     case "library": return [{ eventCode: "web_element_click", pageURL: "https://www.workbuddy.cn/space/d/o0KWYeynteVv06UnAZqIFm", elementId: "library_doc_intro_click", elementName: "WorkBuddy资料库介绍" }];
