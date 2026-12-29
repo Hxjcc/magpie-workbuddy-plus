@@ -1145,6 +1145,7 @@
     "engine.campaignManual": { zh: ({ count }) => `${count} 项需手动`, en: ({ count }) => `${count} need manual action` },
     "engine.campaignAppSkipped": { zh: ({ count }) => `${count} 项 App 对话按设置跳过`, en: ({ count }) => `${count} App chats skipped by setting` },
     "engine.campaignSummary": { zh: ({ items }) => items.join("，"), en: ({ items }) => items.join(", ") },
+    "engine.campaignCenterSummary": { zh: ({ claimed, earned, draws, prizes }) => `活动中心/年度报告：领奖 ${claimed} 项（+${earned} 积分），转盘抽奖 ${draws} 次${prizes ? `（${prizes}）` : ""}`, en: ({ claimed, earned, draws, prizes }) => `Campaign center / annual report: claimed ${claimed} (${earned > 0 ? `+${earned}` : 0} credit), ${draws} wheel draws${prizes ? ` (${prizes})` : ""}` },
     "engine.campaignError": { zh: ({ detail }) => `活动执行失败：${detail}`, en: ({ detail }) => `Campaign run failed: ${detail}`, legacy: [/^活动执行失败：([\s\S]+)$/] },
     "engine.campaignReadFailed": { zh: ({ detail }) => `活动任务读取失败：${detail}`, en: ({ detail }) => `Could not read campaign tasks: ${detail}`, legacy: [/^活动任务读取失败：([\s\S]+)$/] },
     "engine.roundPartial": { zh: ({ items }) => `部分任务失败：${items.join("；")}`, en: ({ items }) => `Some tasks failed: ${items.join("; ")}`, legacy: [/^部分任务失败：([\s\S]+)$/] },

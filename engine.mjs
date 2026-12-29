@@ -6,6 +6,7 @@ import { subscribeStatusPath, UpstreamError } from "./client.mjs";
 import { dropped } from "./network.mjs";
 import { fallback, pickModel, webActivity } from "./webagent.mjs";
 import { campaign } from "./campaign.mjs";
+import { campaignCenter } from "./campaign-center.mjs";
 import { createSkillShare, skillShareEvents } from "./skills.mjs";
 import { error as i18nError, legacy, cleanParams, ref, text } from "./i18n.mjs";
 
@@ -58,6 +59,9 @@ export async function perform(action, client, context) {
   const actionRef = name => ["all", "checkin", "activity", "tasks", "sweep", "task", "travel", "buddy", "compensation", "bonus", "night", "web", "inspect"].includes(name) ? ref(`action.${name}`) : name;
   const runCampaign = options => campaign(client, {
     poll: context.campaignPoll ?? 3000, sleep: context.campaignSleep ?? delay, observe: context.observeCampaign, ...options
+  });
+  const runCenter = options => campaignCenter(client, {
+    poll: context.campaignPoll ?? 3000, sleep: context.campaignSleep ?? delay, ...options
   });
   const today = () => calendar(new Date(), config.timezone).day;
   const reportKey = code => `${account.id}:${code}:${today()}`;
@@ -272,6 +276,14 @@ export async function perform(action, client, context) {
         if (e.restricted || dropped(e)) throw e;
         say("engine.campaignReadFailed", { detail: legacy(e.message) });
       }
+      try {
+        const center = await runCenter({ execute: true });
+        if (center.claimed || center.draws) say("engine.campaignCenterSummary", { claimed: center.claimed, earned: center.earned, draws: center.draws, prizes: center.prizes.join("、") });
+        for (const e of center.errors || []) say("engine.campaignError", { detail: e });
+      } catch (e) {
+        if (e.restricted || dropped(e)) throw e;
+        say("engine.campaignReadFailed", { detail: legacy(e.message) });
+      }
     }
     if (failures.length) {
       const items = failures.map(item => legacy(item));
@@ -355,7 +367,16 @@ export async function perform(action, client, context) {
       failures.push(text("zh", "engine.campaignFailure", { detail: legacy(e.message) }));
       say("engine.campaignSweepFailed", { detail: legacy(e.message) });
     }
-    const campaignClaimed = campaigns?.claimed || 0, campaignCredit = campaigns?.earned || 0;
+    let center;
+    try {
+      center = await runCenter({ execute: false });
+      if (center.claimed || center.draws) say("engine.campaignCenterSummary", { claimed: center.claimed, earned: center.earned, draws: center.draws, prizes: center.prizes.join("、") });
+      for (const e of center.errors || []) say("engine.campaignError", { detail: e });
+    } catch (e) {
+      if (e.restricted || dropped(e)) throw e;
+      say("engine.campaignSweepFailed", { detail: legacy(e.message) });
+    }
+    const campaignClaimed = (campaigns?.claimed || 0) + (center?.claimed || 0), campaignCredit = (campaigns?.earned || 0) + (center?.earned || 0);
     {
       const items = [ref("engine.sweepAccepted", { accepted }), ref("engine.sweepClaimed", { count: claimed + campaignClaimed, credit: credit + campaignCredit, energy })];
       if (failures.length) items.push(ref("engine.sweepFailed", { count: failures.length }));

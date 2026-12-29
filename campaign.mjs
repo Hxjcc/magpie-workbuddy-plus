@@ -99,7 +99,7 @@ const chatEvent = page => {
   };
 };
 
-const expertEvents = (page, id, name) => {
+export const expertEvents = (page, id, name) => {
   const conversationId = randomUUID(), requestId = randomUUID().replaceAll("-", "");
   const common = { ...page, id, name, expertTitle: name };
   return [
