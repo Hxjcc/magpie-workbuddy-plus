@@ -18,6 +18,7 @@
       <details class="run-menu" id="run-menu"><summary data-i18n-text><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>立即执行<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></summary>
         <div class="menu" role="menu">
           <button type="button" role="menuitem" data-action="all" data-i18n-text>执行所有任务<small data-i18n>连登活跃、成长任务、猫猫旅行、连登福利；国际版另含网页会话</small></button>
+          <button type="button" role="menuitem" data-action="checkin" data-i18n-text>每日签到<small data-i18n>国内版与国际版个人账号立即签到</small></button>
           <hr>
           <button type="button" role="menuitem" data-action="travel" data-i18n-text>猫猫旅行<small data-i18n>领回归来的猫猫，再出发</small></button>
           <button type="button" role="menuitem" data-action="tasks" data-i18n-text>成长任务<small data-i18n>上报能模拟的任务，领已完成的奖励</small></button>
@@ -57,6 +58,7 @@
           <section class="settings-schedule" aria-label="国内版定时" data-i18n-attr="aria-label">
             <h4 data-i18n-text>国内版 <span class="muted" id="cn-state"></span></h4>
             <div class="settings-time-grid">
+              <label data-i18n-text>每日签到<input name="checkin" placeholder="09:05"></label>
               <label data-i18n-text>活跃 / 旅行 / 连登福利<input name="daily" placeholder="09:01, 21:01"></label>
               <label data-i18n-text>成长任务<input name="tasks" placeholder="09:11, 21:11"></label>
               <label data-i18n-text>补领清扫<input name="sweep" placeholder="10:01, 22:11"></label>
@@ -66,6 +68,7 @@
           <section class="settings-schedule intl-only" id="preview-intl-schedule" aria-label="国际版定时" data-i18n-attr="aria-label">
             <h4 data-i18n-text>国际版 <span class="muted" id="intl-state"></span></h4>
             <div class="settings-time-grid">
+              <label data-i18n-text>每日签到<input name="intl-checkin" placeholder="09:08"></label>
               <label data-i18n-text>连登活跃 / 连登福利<input name="intl-daily" placeholder="09:01, 21:01"></label>
               <label data-i18n-text>网页会话<input name="intl-web" placeholder="10:31"></label>
             </div>

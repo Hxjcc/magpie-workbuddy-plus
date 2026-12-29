@@ -17,8 +17,8 @@ function fixture(t, timezone, at, outcome = "succeeded", slot = "09:00") {
   });
   writeJSON(join(dir, "config.json"), {
     ...defaults, enabled: true, spread: 0, timezone, magpieDir,
-    schedules: { daily: [slot], tasks: [], sweep: [], night: [] },
-    intlSchedules: { daily: [], web: [] }
+    schedules: { checkin: [], daily: [slot], tasks: [], sweep: [], night: [] },
+    intlSchedules: { checkin: [], daily: [], web: [] }
   });
   const runner = new Runner(dir), calls = [];
   runner.run = async (job, _list, slotKey) => {
@@ -43,7 +43,9 @@ test("switching from Los Angeles to Shanghai does not rerun a recent successful 
   writeJSON(join(p.dir, "config.json"), { ...readJSON(join(p.dir, "config.json")), timezone: "Asia/Shanghai" });
   p.runner.tick(new Date("2026-12-19T16:30:00Z")); // 00:30 in Shanghai
   assert.equal(p.calls.length, 1, "a new local date must not duplicate the recent slot");
-  assert.deepEqual(Object.keys(p.runner.state.slots), [oldKey]);
+  const newKey = "2026-12-20:daily:00:00";
+  assert.deepEqual(Object.keys(p.runner.state.slots).sort(), [newKey, oldKey].sort());
+  assert.equal(p.runner.today(p.runner.config(), new Date("2026-12-19T16:31:00Z")).slots[0].status, "succeeded");
 });
 
 test("a failed slot is retried through its original key after a timezone switch", t => {

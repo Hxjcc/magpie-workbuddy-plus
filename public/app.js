@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const t = (source, vars) => globalThis.WBI18n ? globalThis.WBI18n.t(source, vars) : String(source).replace(/\{(\w+)\}/g, (match, key) => vars && Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match);
-const scheduleNames = { daily: "活跃 / 旅行 / 连登福利", tasks: "成长任务", sweep: "补领清扫", night: "夜猫子任务" };
-const intlNames = { daily: "连登活跃 / 连登福利", web: "网页会话（每日活跃奖励）" };
+const scheduleNames = { checkin: "每日签到", daily: "活跃 / 旅行 / 连登福利", tasks: "成长任务", sweep: "补领清扫", night: "夜猫子任务" };
+const intlNames = { checkin: "每日签到", daily: "连登活跃 / 连登福利", web: "网页会话（每日活跃奖励）" };
 const upgradeHint = "后台是旧版本，请重启电脑后重试。独立安装请重新运行新版安装脚本。";
 const saveButton = $("config-form").querySelector('button[type="submit"]');
 saveButton.disabled = true;

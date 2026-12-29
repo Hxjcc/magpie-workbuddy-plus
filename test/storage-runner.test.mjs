@@ -40,8 +40,8 @@ async function settled(runner) {
 
 test("0.7.2 defaults start at minute 01 and only untouched old defaults move", t => {
   const p = fixture(t), file = join(p.dir, "config.json");
-  assert.deepEqual(defaults.schedules, { daily: ["09:01", "21:01"], tasks: ["09:11", "21:11"], sweep: ["10:01", "22:11"], night: ["01:01"] });
-  assert.deepEqual(defaults.intlSchedules, { daily: ["09:01", "21:01"], web: ["10:31"] });
+  assert.deepEqual(defaults.schedules, { checkin: ["09:05"], daily: ["09:01", "21:01"], tasks: ["09:11", "21:11"], sweep: ["10:01", "22:11"], night: ["01:01"] });
+  assert.deepEqual(defaults.intlSchedules, { checkin: ["09:08"], daily: ["09:01", "21:01"], web: ["10:31"] });
   assert.equal(defaults.campaignApp, false);
   assert.equal(defaults.buddyAuto, false);
   assert.deepEqual(defaults.pausedAccounts, []);
@@ -67,7 +67,7 @@ test("China and WorkBuddy AI logins are read, each build's schedule on its own s
   assert.deepEqual(accounts({ ...p.config(), intl: false }).map(a => [a.id, a.enabled]), [["cn:u1", true], ["intl:u2", true]]);
   const { intlEnabled: _, ...before } = { ...p.config(), enabled: true };
   assert.deepEqual([settle(before).intlEnabled, settle({ ...before, intl: false }).intlEnabled, settle({ ...before, enabled: false }).intlEnabled, "intl" in settle({ ...before, intl: false })], [true, false, false, false]);
-  assert.deepEqual(plan({ ...before, intlEnabled: false }).map(s => s.on), [true, true, true, true, false, false]);
+  assert.deepEqual(plan({ ...before, intlEnabled: false }).map(s => s.on), [true, true, true, true, true, false, false, false]);
   const runner = new Runner(p.dir);
   const status = JSON.stringify(runner.status());
   assert.ok(!/private-access|private-refresh|unrelated-secret|private-international/.test(status));
@@ -302,7 +302,7 @@ test("Magpie polling lets an in-flight read finish but sends no subsequent reads
   const board = await round;
   assert.equal(b.finished, true); assert.equal(signal.aborted, false);
   assert.deepEqual(f.forUid("u2"), [pollingBalance]);
-  assert.ok(f.modelReads("u1").includes(pollingModel)); assert.ok(!pollingIds(board).includes("cn:u2"));
+  assert.ok(f.modelReads("u3").includes(pollingModel)); assert.ok(!pollingIds(board).includes("cn:u2"));
   assert.deepEqual(r.usageHistory.read(f.config(), a)[date], history);
   assert.deepEqual(r.state.taskSnapshots[a.id], taskSnapshot);
   const restarted = new Runner(f.dir); assert.deepEqual(restarted.usageHistory.read(f.config(), a)[date], history);
@@ -312,39 +312,36 @@ test("Magpie polling lets an in-flight read finish but sends no subsequent reads
   assert.deepEqual(r.usageHistory.read(f.config(), a)[date], history); f.assertAuth();
 });
 
-test("Magpie polling selects current model sources after a board collection, not the initial active list", { timeout: 10000 }, async t => {
+test("Magpie polling selects the current international model source after a board collection, not the initial active list", { timeout: 10000 }, async t => {
   const f = pollingFixture(t, { modelFirst: true }), b = f.block("u4", pollingBalance);
   const round = f.runner.refreshBoard(); await b.entered.promise;
   try {
-    assert.ok(f.forUid("u2").includes(pollingBalance) && f.forUid("u3").includes(pollingBalance));
-    assert.deepEqual(f.modelReads("u2"), []); assert.deepEqual(f.modelReads("u3"), []);
-    f.set("u2", false); f.set("u3", false);
+    assert.ok(f.forUid("u4").includes(pollingBalance));
+    assert.deepEqual(f.modelReads("u3"), []);
+    f.set("u3", false);
   } finally { b.gate.resolve(); }
   const board = await round;
-  assert.deepEqual(f.modelReads("u2"), []); assert.deepEqual(f.modelReads("u3"), []);
-  assert.deepEqual(f.modelReads("u1"), [pollingModel, pollingPlan]);
+  assert.deepEqual(f.modelReads("u1"), []); assert.deepEqual(f.modelReads("u2"), []); assert.deepEqual(f.modelReads("u3"), []);
   assert.deepEqual(f.modelReads("u4"), [pollingModel, pollingPlan]);
-  assert.deepEqual([board.models.cn.account, board.models.intl.account], ["u1@example.test", "u4@example.test"]);
-  assert.deepEqual(pollingIds(board), ["cn:u1", "intl:u4"]); f.assertAuth();
+  assert.deepEqual(board.models.intl.account, "u4@example.test");
+  assert.deepEqual(pollingIds(board), ["cn:u1", "cn:u2", "intl:u4"]); f.assertAuth();
 });
 
-test("Magpie polling does not send either model plan read after disabling its in-flight catalog read", { timeout: 10000 }, async t => {
+test("Magpie polling does not send the model plan read after disabling its in-flight catalog read", { timeout: 10000 }, async t => {
   const f = pollingFixture(t, { modelFirst: true }), r = f.runner;
-  const cn = f.block("u2", pollingModel), intl = f.block("u3", pollingModel);
+  const intl = f.block("u3", pollingModel);
   const round = r.refreshBoard(0, ["cn:u1"]);
-  const cnSignal = await cn.entered.promise;
-  try { f.set("u2", false); assert.equal(cnSignal.aborted, false); } finally { cn.gate.resolve(); }
   const intlSignal = await intl.entered.promise;
   try { f.set("u3", false); assert.equal(intlSignal.aborted, false); } finally { intl.gate.resolve(); }
   const board = await round;
-  assert.ok(cn.finished && intl.finished); assert.equal(cnSignal.aborted || intlSignal.aborted, false);
-  assert.deepEqual(f.modelReads("u2"), [pollingModel]); assert.deepEqual(f.modelReads("u3"), [pollingModel]);
-  assert.equal(board.models.cn, undefined); assert.equal(board.models.intl, undefined);
+  assert.ok(intl.finished); assert.equal(intlSignal.aborted, false);
+  assert.deepEqual(f.modelReads("u3"), [pollingModel]);
+  assert.equal(board.models.intl, undefined);
   assert.equal(r.modelSnapshot, null, "do not cache an interrupted catalog as fresh");
-  f.seen.length = 0; f.set("u2", true); f.set("u3", true);
+  f.seen.length = 0; f.set("u3", true);
   const next = await r.refreshBoard(3600_000);
-  assert.deepEqual(f.modelReads("u2"), [pollingModel, pollingPlan]); assert.deepEqual(f.modelReads("u3"), [pollingModel, pollingPlan]);
-  assert.deepEqual([next.models.cn.account, next.models.intl.account], ["u2@example.test", "u3@example.test"]); f.assertAuth();
+  assert.deepEqual(f.modelReads("u3"), [pollingModel, pollingPlan]);
+  assert.equal(next.models.intl.account, "u3@example.test"); f.assertAuth();
 });
 
 for (const [phase, uid, path] of [
@@ -396,7 +393,7 @@ test("Magpie polling stops a 429 retry when the login is disabled during the ret
   const round = f.runner.refreshBoard(0, ["cn:u2"]); await entered.promise;
   try { f.set("u2", false); } finally { gate.resolve(); }
   await round;
-  assert.deepEqual(f.forUid("u2"), [pollingBalance]); assert.ok(f.modelReads("u1").includes(pollingModel)); f.assertAuth();
+  assert.deepEqual(f.forUid("u2"), [pollingBalance]); assert.ok(f.modelReads("u3").includes(pollingModel)); f.assertAuth();
 });
 
 
@@ -576,8 +573,8 @@ test("retired renewal slots disappear from saved config and old renewals stay ou
   const runner = new Runner(p.dir), now = new Date().toISOString();
   runner.state.jobs.push({ actions: ["keepalive"], status: "succeeded", created: now, logs: [] });
   const saved = readJSON(file);
-  assert.deepEqual(saved.schedules, { daily: [], tasks: ["09:11"], sweep: [], night: [] });
-  assert.deepEqual(saved.intlSchedules, { daily: [], web: ["12:50"] });
+  assert.deepEqual(saved.schedules, { checkin: [], daily: [], tasks: ["09:11"], sweep: [], night: [] });
+  assert.deepEqual(saved.intlSchedules, { checkin: [], daily: [], web: ["12:50"] });
   assert.deepEqual(runner.status().jobs, []);
   assert.deepEqual(runner.boardView().jobs, []);
   assert.throws(() => runner.submit(["keepalive"], ["cn:u1"]), /无效的操作/);
@@ -735,25 +732,27 @@ test("the sweep slot runs its claim-only action without reporting events", async
 });
 
 test("each build runs its own slots; settings from before the split carry on from China's", async t => {
+  const runnerConfigNoCheckin = old => ({ ...old, schedules: { ...old.schedules, checkin: [] }, intlSchedules: { checkin: [], daily: [...old.schedules.daily], web: ["10:31"] } });
   const p = fixture(t), authFile = join(p.magpieDir, "plugin-auth.json"), auths = readJSON(authFile);
   auths["workbuddy-ai"] = { type: "oauth", uid: "u9", accountId: "abroad", access: "intl-access", expires: Date.now() + 86400_000 };
   writeJSON(authFile, auths);
   // Saved by 0.5.6: no intlSchedules. WorkBuddy AI takes China's times, its web conversation at the new 10:31 default.
   const { intlSchedules: _, intlEnabled: __, ...old } = { ...p.config(), enabled: true, schedules: { daily: ["09:00"], tasks: [], night: [], keepalive: ["22:00"] } };
   writeJSON(join(p.dir, "config.json"), old);
-  assert.deepEqual(intlSchedules(old), { daily: ["09:00"], web: ["10:31"] });
+  assert.deepEqual(intlSchedules(old), { checkin: ["09:08"], daily: ["09:00"], web: ["10:31"] });
   // Saved by 0.5.7 or 0.5.8: WorkBuddy AI's growth-task slot is dropped, the rest kept.
-  assert.deepEqual(intlSchedules({ intlSchedules: { daily: ["08:00"], tasks: ["09:10"], web: [], keepalive: ["22:00"] } }), { daily: ["08:00"], web: [] });
+  assert.deepEqual(intlSchedules({ intlSchedules: { daily: ["08:00"], tasks: ["09:10"], web: [], keepalive: ["22:00"] } }), { checkin: ["09:08"], daily: ["08:00"], web: [] });
   assert.ok(!plan({ ...old, intlSchedules: { daily: [], tasks: ["09:10"], web: [], keepalive: [] } }).some(s => s.kind === "intl-tasks"));
-  assert.deepEqual(plan(settle(old)).map(s => `${s.kind}:${s.actions.join("+")}`), ["daily:activity+travel+bonus", "tasks:tasks", "sweep:sweep", "night:night", "intl-daily:activity+bonus", "intl-web:web"]);
+  assert.deepEqual(plan(settle(old)).map(s => `${s.kind}:${s.actions.join("+")}`), ["checkin:checkin", "daily:activity+tasks+travel+bonus+sweep", "tasks:tasks", "sweep:sweep", "night:night", "intl-checkin:checkin", "intl-daily:activity+bonus", "intl-web:web"]);
   assert.equal(intlSchedules({ schedules: { ...old.schedules, daily: [] } }).web.length, 0, "activity off before, no web conversation now");
   assert.ok(!plan({ ...old, intlWeb: false }).some(s => s.kind === "intl-web"));
 
+  writeJSON(join(p.dir, "config.json"), { ...runnerConfigNoCheckin(old), enabled: true });
   const runner = new Runner(p.dir, { gap: 0, fetcher: async () => Response.json({ code: 0, data: {} }) }, { pace: () => 0 });
   runner.tick(new Date("2026-10-29T01:00:00Z")); await settled(runner);
   runner.tick(new Date("2026-10-29T01:00:30Z")); await settled(runner);
   const jobs = () => runner.state.jobs.map(j => `${j.trigger}=${j.accounts.join(",")}:${j.actions.join("+")}`).sort();
-  assert.deepEqual(jobs(), ["schedule:daily:09:00=cn:u1:activity+travel+bonus", "schedule:intl-daily:09:00=intl:u9:activity+bonus"]);
+  assert.deepEqual(jobs(), ["schedule:daily:09:00=cn:u1:activity+tasks+travel+bonus+sweep", "schedule:intl-daily:09:00=intl:u9:activity+bonus"]);
   runner.tick(new Date("2026-10-29T02:31:00Z")); await settled(runner);
   assert.ok(jobs().includes("schedule:intl-web:10:31=intl:u9:web"));
   assert.equal(runner.state.jobs.length, 4);
@@ -807,9 +806,9 @@ test("HTTP service serves the panel, rejects cross-site mutations, and validates
   assert.equal(denied.status, 403);
   const malformed = await fetch(base + "/api/config", { method: "POST", headers: { "Content-Type": "application/json", "X-WorkBuddy-Plus": "1" }, body: JSON.stringify({ ...p.config(), schedules: { ...p.config().schedules, daily: ["25:00"] } }) });
   assert.equal(malformed.status, 400);
-  const checkin = await fetch(base + "/api/run", { method: "POST", headers: { "Content-Type": "application/json", "X-WorkBuddy-Plus": "1" }, body: JSON.stringify({ action: "checkin" }) });
-  assert.equal(checkin.status, 400);
-  assert.match((await checkin.json()).error, /无效的操作/);
+  const badAction = await fetch(base + "/api/run", { method: "POST", headers: { "Content-Type": "application/json", "X-WorkBuddy-Plus": "1" }, body: JSON.stringify({ action: "not-a-real-action" }) });
+  assert.equal(badAction.status, 400);
+  assert.match((await badAction.json()).error, /无效的操作/);
   const status = await (await fetch(base + "/api/status")).text(); assert.ok(!status.includes("private-access"));
 });
 
@@ -1637,41 +1636,37 @@ test("official WorkBuddy AI check-ins are read-only, matched to that login and c
   assert.deepEqual([updated.source, updated.outcome, updated.credit], ["upstream", "claimed", 100]);
 });
 
-test("a board refresh reads both builds' model lists, each failing alone", async t => {
+test("a board refresh reads only WorkBuddy AI's model list for web-session model choice, never China or enterprise catalogs", async t => {
   const p = fixture(t), authFile = join(p.magpieDir, "plugin-auth.json"), auths = readJSON(authFile);
   auths["workbuddy-ai"] = { type: "oauth", uid: "u9", accountId: "abroad@example.test", access: "intl-access", expires: Date.now() + 86400_000 };
-  writeJSON(authFile, auths);
-  const cfg = { agents: [{ name: "cli", models: ["hy3"] }], models: [{ id: "hy3", name: "Hy3", credits: "x0.00" }] };
-  const runner = new Runner(p.dir, { gap: 0, fetcher: async url => {
-    const { host, pathname } = new URL(url);
-    if (host === "www.workbuddy.ai") return pathname === "/v3/config" ? Response.json({ code: 0, data: cfg }) : Response.json({ code: 5, msg: "billing down" }, { status: 500 });
-    if (pathname === "/v3/config") return Response.json({ code: 0, data: cfg });
-    if (pathname === "/billing/meter/get-user-resource-summary") return Response.json({ code: 0, data: { SubscriptionPackageName: "体验版", IsPaidUser: false } });
-    return Response.json({ code: 0, data: {} });
-  } });
-  await runner.refreshBoard();
-  const { models } = runner.boardView();
-  assert.deepEqual([models.cn.account, models.cn.plan.name, models.cn.models.map(m => m.id)], ["fixture@example.test", "体验版", ["hy3"]]);
-  assert.match(models.intl.error, /billing down/);
-  assert.equal(models.ent, undefined, "no enterprise login, no enterprise list");
-  assert.ok(!JSON.stringify(runner.boardView()).includes("intl-access"));
-
-  // An enterprise login reads its enterprise's own list with its own token.
   auths["workbuddy#e1"] = { type: "oauth", uid: "e1", accountId: "firm", access: "ent-access", enterpriseId: "corp", expires: Date.now() + 86400_000 };
   writeJSON(authFile, auths);
-  const firmCfg = { agents: [{ name: "cli", models: ["kimi-k3.1-pro"] }], models: [{ id: "kimi-k3.1-pro", name: "Kimi-K3.1-Pro", credits: "x0.97", reasoning: { defaultEffort: "high", supportedEfforts: ["low", "high", "max"] } }] };
-  const tokens = [];
-  const both = new Runner(p.dir, { gap: 0, fetcher: async (url, init) => {
+  const cfg = { agents: [{ name: "cli", models: ["hy3"] }], models: [{ id: "hy3", name: "Hy3", credits: "x0.00" }] };
+  const cfgHosts = [];
+  const fetcher = async url => {
     const { host, pathname } = new URL(url);
-    if (pathname === "/v3/config") { tokens.push(init.headers.Authorization); return Response.json({ code: 0, data: init.headers.Authorization === "Bearer ent-access" ? firmCfg : cfg }); }
+    if (pathname === "/v3/config") cfgHosts.push(host);
+    if (host === "www.workbuddy.ai") return pathname === "/v3/config" ? Response.json({ code: 0, data: cfg }) : Response.json({ code: 5, msg: "billing down" }, { status: 500 });
     if (pathname === "/billing/meter/get-user-resource-summary") return Response.json({ code: 0, data: { SubscriptionPackageName: "体验版", IsPaidUser: false } });
     return Response.json({ code: 0, data: {} });
-  } });
-  await both.refreshBoard();
-  const firm = both.boardView().models.ent;
-  assert.deepEqual([firm.account, firm.plan.name, firm.models.map(m => [m.id, m.reasoning.levels.join("/")])], ["firm", "企业", [["kimi-k3.1-pro", "low/high/max"]]]);
-  assert.deepEqual(both.boardView().models.cn.models.map(m => m.id), ["hy3"], "China's list still comes from the personal login");
-  assert.ok(tokens.includes("Bearer ent-access"));
+  };
+  const runner = new Runner(p.dir, { gap: 0, fetcher });
+  await runner.refreshBoard();
+  assert.deepEqual(cfgHosts, ["www.workbuddy.ai"], "only WorkBuddy AI's catalog is requested");
+  assert.match(runner.board.models.intl.error, /billing down/);
+  assert.deepEqual(runner.boardView().intlModels, []);
+  assert.ok(!JSON.stringify(runner.boardView()).includes("intl-access"));
+
+  const okFetcher = async url => {
+    const { host, pathname } = new URL(url);
+    if (pathname === "/v3/config") return Response.json({ code: 0, data: cfg });
+    if (pathname === "/billing/meter/get-user-resource-summary") return Response.json({ code: 0, data: { SubscriptionPackageName: "Free", IsPaidUser: false } });
+    return Response.json({ code: 0, data: {} });
+  };
+  const good = new Runner(p.dir, { gap: 0, fetcher: okFetcher });
+  await good.refreshBoard();
+  assert.deepEqual(good.boardView().intlModels.map(m => m.id), ["hy3"]);
+  assert.deepEqual(good.board.models.intl.models.map(m => m.id), ["hy3"]);
 });
 
 test("a campaign's closed write masks stale task reads only for that account and campaign", async t => {
@@ -2455,7 +2450,7 @@ test("interleaved sidebar requests retain their own receipts across an upgrade a
 
 test("saved navigation order is shared by both panels, without masking legacy or unrelated settings", t => {
   const p = fixture(t), r = new Runner(p.dir);
-  const original = p.config(), wanted = ["usage", "models", "board", "accounts", "tasks", "schedule"];
+  const original = p.config(), wanted = ["usage", "schedule", "board", "accounts", "tasks"];
   assert.deepEqual(r.boardView().settings.navOrder, navigationTabs);
   const submit = (navOrder, id) => r.pageRequest({ action: "config", id, at: Date.now(), config: { navOrder } });
   assert.equal(submit(wanted, "nav-order").ok, true);
@@ -2468,7 +2463,7 @@ test("saved navigation order is shared by both panels, without masking legacy or
   assert.deepEqual(p.config().schedules, original.schedules);
   assert.deepEqual(p.config().intlSchedules, original.intlSchedules);
   assert.equal(p.config().magpieDir, original.magpieDir);
-  assert.deepEqual(r.updateConfig({ navOrder: ["models"] }).navOrder, ["models", ...navigationTabs.filter(k => k !== "models")]);
+  assert.deepEqual(r.updateConfig({ navOrder: ["usage"] }).navOrder, ["usage", ...navigationTabs.filter(k => k !== "usage")]);
   assert.deepEqual(settle({ ...original, navOrder: ["retired-tab", "usage", "usage"] }).navOrder,
     ["usage", ...navigationTabs.filter(k => k !== "usage")]);
   assert.deepEqual(r.updateConfig({ navOrder: navigationTabs }).navOrder, navigationTabs);
@@ -2665,7 +2660,7 @@ test("manual international bonus retry cannot trigger daily check-in", { timeout
 test("scheduled international retry keeps benefits but never claims daily check-in", { timeout: 10000 }, async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-29T01:10:00Z") });
   const f = intlCheckinFixture(t), r = f.runner, respond = f.request;
-  r.updateConfig({ intlEnabled: true, intlSchedules: { daily: ["09:10"], web: [] } });
+  r.updateConfig({ intlEnabled: true, intlSchedules: { checkin: [], daily: ["09:10"], web: [] } });
   f.request = (uid, p, init) => p === checkinBenefits[0] ? Response.json({ code: 500 }, { status: 500 }) : respond(uid, p, init);
   r.tick(); await settled(r);
   const first = r.state.jobs[0];

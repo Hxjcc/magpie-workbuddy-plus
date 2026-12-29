@@ -9,7 +9,24 @@ import { campaign } from "./campaign.mjs";
 import { createSkillShare, skillShareEvents } from "./skills.mjs";
 import { error as i18nError, legacy, cleanParams, ref, text } from "./i18n.mjs";
 
-export const actions = ["all", "activity", "tasks", "sweep", "task", "travel", "buddy", "bonus", "compensation", "night", "web", "inspect"];
+export const actions = ["all", "checkin", "activity", "tasks", "sweep", "task", "travel", "buddy", "bonus", "compensation", "night", "web", "inspect"];
+
+// Daily check-in talks to the billing meter exactly as the desktop app does
+// (official plugin's meterAsked + checkinAgent), never with the CLI identity.
+const checkinSite = realm => realm === "intl"
+  ? { base: "https://www.workbuddy.ai", host: "www.workbuddy.ai", app: "5.12.5", appName: "workbuddy-ai", electron: "WorkBuddyAI" }
+  : { base: "https://copilot.tencent.com", host: "copilot.tencent.com", app: "5.13.2", appName: "WorkBuddy", electron: "WorkBuddy" };
+
+function checkinHeaders(account, site) {
+  const a = account.auth, os = process.platform === "darwin" ? "Macintosh; Intel Mac OS X 10_15_7" : "Windows NT 10.0; Win64; x64";
+  const names = site.electron.toLowerCase() === site.appName.toLowerCase() ? `${site.electron}/${site.app}` : `${site.electron}/${site.app} ${site.appName}/${site.app}`;
+  return {
+    Authorization: `Bearer ${a.access}`, "X-User-Id": a.uid, "X-Domain": a.domain || site.host, "X-Product": "SaaS", "X-IDE-Type": "WorkBuddy",
+    "Content-Type": "application/json", Accept: "application/json",
+    "User-Agent": `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) ${names} Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36`,
+    ...(a.enterpriseId ? { "X-Enterprise-Id": a.enterpriseId, "X-Tenant-Id": a.enterpriseId } : {})
+  };
+}
 
 const finderFollow = "wb_finder_follow";
 
@@ -38,7 +55,7 @@ export async function perform(action, client, context) {
   };
   const outcomeOf = e => e.partial ? ref("engine.outcomePartial") : e.limited ? ref("engine.outcomeLimited") : ref("engine.outcomeFailed");
   const WHY_KEY = { "设置指定": "setting", "当前免费": "free", "没有免费模型": "noFree", "备用": "fallback" };
-  const actionRef = name => ["all", "activity", "tasks", "sweep", "task", "travel", "buddy", "compensation", "bonus", "night", "web", "inspect"].includes(name) ? ref(`action.${name}`) : name;
+  const actionRef = name => ["all", "checkin", "activity", "tasks", "sweep", "task", "travel", "buddy", "compensation", "bonus", "night", "web", "inspect"].includes(name) ? ref(`action.${name}`) : name;
   const runCampaign = options => campaign(client, {
     poll: context.campaignPoll ?? 3000, sleep: context.campaignSleep ?? delay, observe: context.observeCampaign, ...options
   });
@@ -556,16 +573,63 @@ export async function perform(action, client, context) {
     tasks: await tasks(), ...(intl ? {} : { travel: await client.request("/activity/growth/buddy/travel/status") }),
     streak: await client.request("/activity/growth/streak"), energy: await client.request("/v2/activity/growth/energy")
   };
+  // Plus's own daily check-in. Runs over client.fetch (proxy: false when the
+  // proxy settings are direct) and records outcomes in state.checkins keyed by
+  // account.id under the Beijing day, so the board and catch-up ticks agree.
+  const checkin = async () => {
+    const site = checkinSite(account.realm), day = calendar(new Date(), "Asia/Shanghai").day;
+    const headers = () => checkinHeaders(account, site);
+    const save = record => {
+      (state.checkins ||= {})[account.id] = { day, at: Date.now(), ...record };
+      checkpoint();
+    };
+    const cached = state.checkins?.[account.id];
+    if (cached?.day === day && cached.outcome === "claimed") {
+      say("engine.checkinDone", { credit: cached.credit || 0 });
+      return { outcome: "claimed", credit: cached.credit || 0, ...(cached.streak ? { streak: cached.streak } : {}), already: true };
+    }
+    try {
+      const status = await client.request("/v2/billing/meter/checkin-activity-status", { body: {}, base: site.base, headers }).catch(e => {
+        if (Number(e?.code) === 1001) return { today_checked_in: true };
+        throw e;
+      });
+      if (status && status.active === false && !(status.today_checked_in ?? status.todayCheckedIn)) {
+        save({ outcome: "inactive" });
+        return { outcome: "inactive", skipped: true };
+      }
+      if (status?.today_checked_in ?? status?.todayCheckedIn) {
+        const credit = Math.max(0, Number(status.today_credit ?? status.daily_credit) || 0), streak = Math.max(0, Number(status.streak_days) || 0);
+        save({ outcome: "claimed", credit, ...(streak ? { streak } : {}) });
+        say("engine.checkinDone", { credit });
+        return { outcome: "claimed", credit, ...(streak ? { streak } : {}), already: true };
+      }
+      const got = await client.request("/v2/billing/meter/daily-checkin", { body: {}, base: site.base, headers });
+      const credit = Math.max(0, Number(got?.credit) || 0), streak = Math.max(0, Number(got?.streak_days) || 0);
+      save({ outcome: "claimed", credit, ...(streak ? { streak } : {}) });
+      say("engine.checkinClaimed", { credit, streak });
+      return { outcome: "claimed", credit, ...(streak ? { streak } : {}) };
+    } catch (e) {
+      if (context.signal?.aborted) throw e;
+      const code = Number(e?.code);
+      if (code === 1002) { save({ outcome: "ineligible", msg: e.message }); return { outcome: "ineligible" }; }
+      if (code === 1003) { save({ outcome: "inactive", msg: e.message }); return { outcome: "inactive", skipped: true }; }
+      if (/blocked for security/i.test(e.message || "")) {
+        save({ outcome: "failed", msg: e.message, blocked: true });
+        say("engine.checkinBlocked", { detail: legacy(e.message) }, "error");
+      } else save({ outcome: "failed", msg: e.message });
+      throw e;
+    }
+  };
   if (action === "task") return oneTask(context.task);
   if (action === "sweep") return sweep();
-  const handlers = { activity, tasks: () => runTasks(false), travel, buddy, bonus, compensation, night: () => runTasks(true), web };
+  const handlers = { checkin, activity, tasks: () => runTasks(false), travel, buddy, bonus, compensation, night: () => runTasks(true), web };
   if (action !== "all") return handlers[action]();
   if (intl) delete handlers.travel;
   else delete handlers.web;
   const results = {}, failures = [], errors = [], counts = { succeeded: 0, failed: 0, limited: 0, total: 0 };
   for (const [name, run] of Object.entries(handlers)) {
-    // Compensation runs inside bonus; buddy is manual or travel-gated.
-    if (name === "night" || name === "buddy" || name === "compensation") continue;
+    // Check-in has its own slot; compensation runs inside bonus; buddy is manual or travel-gated.
+    if (name === "checkin" || name === "night" || name === "buddy" || name === "compensation") continue;
     try {
       results[name] = await run();
       counts.succeeded++;

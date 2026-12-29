@@ -21,8 +21,8 @@ function fixture(t, { timezone = "Asia/Shanghai", night = ["01:01"], spread = 0,
   });
   const config = {
     ...defaults, enabled: true, spread, timezone, magpieDir, tasksCacheTtl: 0,
-    schedules: { daily: [], tasks: [], sweep: [], night },
-    intlSchedules: { daily: [], web: [] }
+    schedules: { checkin: [], daily: [], tasks: [], sweep: [], night },
+    intlSchedules: { checkin: [], daily: [], web: [] }
   };
   writeJSON(join(dir, "config.json"), config);
   const fetcher = serve || (async () => { throw new Error("unexpected upstream call"); });

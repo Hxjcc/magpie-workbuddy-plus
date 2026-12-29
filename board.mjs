@@ -318,10 +318,28 @@ async function growth(client) {
 
 // Use the newer same-day result. Magpie decides whether an unsigned account
 // is waiting for automatic check-in, independently of campaign availability.
-export function checkin(found, key, day, upstream, timezone = "Asia/Shanghai", provider = "workbuddy") {
+export function checkin(found, key, day, upstream, timezone = "Asia/Shanghai", provider = "workbuddy", plus) {
   const id = `${provider}|${key}`, r = found.records[id];
   const local = r?.day === day ? { outcome: String(r.outcome || "failed"), credit: Number(r.credit) || 0, streak: Number(r.streak) || 0, at: Date.parse(r.claimed || r.at) || 0, ...(r.msg ? { message: String(r.msg).slice(0, 160) } : {}) } : null;
   const fresh = upstream?.at && calendar(new Date(upstream.at), timezone).day === day;
+  if (plus) {
+    const rec = plus.record?.day === day ? plus.record : null, recAt = Number(rec?.at) || 0;
+    const own = rec ? { outcome: String(rec.outcome || "failed"), credit: Number(rec.credit) || 0, streak: Number(rec.streak) || 0, ...(recAt ? { at: recAt } : {}), ...(rec.msg ? { message: String(rec.msg).slice(0, 160) } : {}), source: "plus" } : null;
+    if (fresh && upstream.checked === true && (!own || upstream.at >= recAt)) {
+      return { outcome: "claimed", credit: Number(upstream.credit) || 0, streak: Number(upstream.streak) || 0, at: upstream.at, source: "upstream" };
+    }
+    if (own) {
+      if (local?.outcome === "claimed" && local.at > recAt && own.outcome !== "claimed") return { ...local, source: "magpie" };
+      return own;
+    }
+    if (local && (!fresh || local.at > upstream.at)) return { ...local, source: "magpie" };
+    const magpieOn = provider === "workbuddy-ai" ? found.intlOn : found.on;
+    const on = plus.on || magpieOn, source = plus.on ? "plus" : "magpie";
+    if (!on) return { outcome: "off", source };
+    if (found.excluded?.has(id)) return { outcome: "excluded", source: "magpie" };
+    if (fresh) return { outcome: upstream.active === false ? "closed" : "waiting", source };
+    return { outcome: "waiting", source };
+  }
   if (local && (!fresh || local.at > upstream.at)) return { ...local, source: "magpie" };
   if (fresh && upstream.checked === true) return { outcome: "claimed", credit: Number(upstream.credit) || 0, streak: Number(upstream.streak) || 0, at: upstream.at, source: "upstream" };
   // An unchecked day says nothing about Magpie's provider or account switch.

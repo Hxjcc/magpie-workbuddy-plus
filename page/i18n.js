@@ -188,8 +188,15 @@
     "Magpie 官方 WorkBuddy 插件": "Magpie's official WorkBuddy plugin",
     "WorkBuddy AI · 每日签到": "WorkBuddy AI · Daily check-in",
     "每日签到": "Daily check-in",
+    "日常综合": "Combined daily tasks",
     "来自上游签到": "From upstream check-in",
     "{time} 由 Magpie 签到": "Checked in by Magpie at {time}",
+    "{time} 由 Plus 签到": "Checked in by Plus at {time}",
+    "Plus 今日已核对签到": "Verified by Plus today",
+    "Plus 定时签到已开启，到点自动执行，也可手动签到": "Plus scheduled check-in is on and runs on time; you can also run it manually",
+    "在 Plus「设置」里给「每日签到」填入时段，并开启对应版本的定时": "Add a time for “Daily check-in” in Plus Settings and turn on the schedule for that edition",
+    "请在 Plus 的执行记录中查看原因。": "See Plus run records for details.",
+    "国内版与国际版个人账号立即签到": "Check in now for China and WorkBuddy AI personal accounts",
     "已签到{credit}": "Checked in{credit}",
     "签到中": "Checking in",
     "未签到": "Not checked in",
@@ -1060,6 +1067,7 @@
   const MESSAGES = {
     // Action names (engine / runner)
     "action.all": { zh: "全部任务", en: "All tasks" },
+    "action.checkin": { zh: "每日签到", en: "Daily check-in" },
     "action.activity": { zh: "连登活跃", en: "Streak activity" },
     "action.tasks": { zh: "成长任务", en: "Growth tasks" },
     "action.sweep": { zh: "补领奖励", en: "Claim-only sweep" },
@@ -1173,6 +1181,9 @@
     "engine.webMissingKey": { zh: "国际版网页会话缺少 CODEBUDDY_API_KEY，今天的自动网页会话已暂停", en: "WorkBuddy AI web session is missing CODEBUDDY_API_KEY; today's automatic web session is paused" },
     "engine.webFallback": { zh: ({ model, detail, fallback }) => `国际版网页会话用 ${model} 没跑完（${detail}），改用 ${fallback}`, en: ({ model, detail, fallback }) => `WorkBuddy AI web session did not finish with ${model} (${detail}); falling back to ${fallback}`, legacy: [/^国际版网页会话用 (.+?) 没跑完（([\s\S]+)），改用 (.+)$/] },
     "engine.webDone": { zh: ({ model, why, seconds }) => `国际版网页会话已跑完（${model}${why ? `，${why}` : ""}，${seconds} 秒），每日活跃奖励通常次日凌晨到账`, en: ({ model, why, seconds }) => `WorkBuddy AI web session finished (${model}${why ? `, ${why}` : ""}; ${seconds}s). The daily activity reward usually arrives early the next morning.`, legacy: [/^国际版网页会话已跑完（([^，]+?)(?:，(.+?))?，(\d+) 秒），每日活跃奖励通常次日凌晨到账$/] },
+    "engine.checkinClaimed": { zh: ({ credit, streak }) => `每日签到成功，领取 ${credit} 积分${streak ? `（连续 ${streak} 天）` : ""}`, en: ({ credit, streak }) => `Daily check-in claimed ${credit} credits${streak ? ` (${streak}-day streak)` : ""}` },
+    "engine.checkinDone": { zh: ({ credit }) => `今日已完成签到${credit ? `（+${credit} 积分）` : ""}`, en: ({ credit }) => `Already checked in today${credit ? ` (+${credit} credits)` : ""}` },
+    "engine.checkinBlocked": { zh: ({ detail }) => `签到被官方安全风控拦截（可稍后重试或换网络后手动重试）：${detail}`, en: ({ detail }) => `Check-in blocked by upstream security policy (retry later or after changing network): ${detail}` },
     "engine.traveling": { zh: "猫猫正在旅行", en: "Buddy is traveling" },
     "engine.travelArrived": { zh: "猫猫已归来，旅行奖励待领取", en: "Buddy is back; travel reward ready to claim" },
     "engine.travelUnknown": { zh: "旅行状态无法确认", en: "travel status could not be confirmed" },
@@ -1250,7 +1261,7 @@
     "runner.userStopped": { zh: "用户停止了执行", en: "Stopped by user" },
     "runner.syncPausedSkip": { zh: "账号同步已暂停定时，跳过后续操作", en: "Account sync paused schedules; skipping remaining actions" },
     "runner.tasksPausedSkip": { zh: "任务已暂停，跳过后续操作", en: "Tasks are paused; skipping remaining actions" },
-    "runner.startAction": { zh: ({ action }) => `开始${action}`, en: ({ action }) => `Starting ${action}`, legacy: [/^开始(全部任务|连登活跃|成长任务|补领奖励|单项任务|猫猫旅行|Buddy 盲盒|官方补偿|连登福利|夜猫子|网页会话|状态查询)$/] },
+    "runner.startAction": { zh: ({ action }) => `开始${action}`, en: ({ action }) => `Starting ${action}`, legacy: [/^开始(全部任务|每日签到|连登活跃|成长任务|补领奖励|单项任务|猫猫旅行|Buddy 盲盒|官方补偿|连登福利|夜猫子|网页会话|状态查询)$/] },
     "runner.restrictionCleared": { zh: "账号限制标记已清除", en: "Account restriction flag cleared" },
     "runner.networkRecovered": { zh: "网络/代理已恢复，自动任务暂停已解除", en: "Network/proxy recovered; automatic task pause lifted" },
     "runner.networkPausedUntil": { zh: ({ count, time }) => `网络/代理连续失败 ${count} 次，自动任务暂停到 ${time}；手动执行仍可`, en: ({ count, time }) => `Network/proxy failed ${count} times in a row; automatic tasks paused until ${time}; manual runs still work`, legacy: [/^网络\/代理连续失败 (\d+) 次，自动任务暂停到 (.+?)；手动执行仍可$/] },
@@ -1342,7 +1353,7 @@
     "index.versionUnconfirmed": { zh: ({ base }) => `无法确认 ${base} 上的后台版本，未请求交接。`, en: ({ base }) => `Could not confirm the backend version at ${base}; handoff was not requested.`, legacy: [/^无法确认 (.+) 上的后台版本，未请求交接。$/] },
     "mcp.syncNow.description": { zh: "按照本机已保存的主从角色立即同步 WorkBuddy 账号；不会开启已关闭的同步、切换角色，也不会返回凭据。", en: "Immediately sync WorkBuddy accounts using the local master/follower role; does not enable disabled sync, switch roles, or return credentials." },
     "mcp.status.description": { zh: "WorkBuddy Plus 的国内版与国际版账号、执行记录、定时设置。成长任务、猫猫旅行、连登福利；本机面板默认 http://127.0.0.1:3439（端口可在插件选项 port 中修改）。不会返回登录密钥。", en: "WorkBuddy Plus accounts for WorkBuddy China and WorkBuddy AI, run history, and schedule settings. Growth tasks, Buddy travel, and streak rewards. The local panel defaults to http://127.0.0.1:3439 (change the port with the plugin option port). Never returns sign-in secrets." },
-    "mcp.run.description": { zh: "启动 WorkBuddy Plus 账号操作（国内版与国际版），返回执行编号，随后用 status 查看结果。all 包含连登活跃、成长任务、猫猫旅行和连登福利（国际版另含领每日活跃奖励的网页会话；web 只跑这次网页会话，每天一次）。国内个人账号可用 buddy 消耗成长能量开盲盒，用 compensation 查询并领取官方补偿。两版每日签到均由 Magpie 官方 WorkBuddy 插件负责。", en: "Start WorkBuddy Plus account actions for WorkBuddy China and WorkBuddy AI and return a run ID; check the result with status. all includes streak activity, growth tasks, Buddy travel, and streak rewards (International also runs the web session for the daily activity reward; web runs only that session, once a day). Personal China accounts can use buddy to spend growth energy on a blind box and compensation to check and claim official compensation. Magpie's official WorkBuddy plugin handles daily check-in for both editions." },
+    "mcp.run.description": { zh: "启动 WorkBuddy Plus 账号操作（国内版与国际版），返回执行编号，随后用 status 查看结果。all 包含连登活跃、成长任务、猫猫旅行和连登福利（国际版另含领每日活跃奖励的网页会话；web 只跑这次网页会话，每天一次）。国内个人账号可用 buddy 消耗成长能量开盲盒，用 compensation 查询并领取官方补偿。checkin 立即执行两版每日签到（直连、桌面端请求头），定时由 schedules.checkin 与 intlSchedules.checkin 时段负责。", en: "Start WorkBuddy Plus account actions for WorkBuddy China and WorkBuddy AI and return a run ID; check the result with status. all includes streak activity, growth tasks, Buddy travel, and streak rewards (International also runs the web session for the daily activity reward; web runs only that session, once a day). Personal China accounts can use buddy to spend growth energy on a blind box and compensation to check and claim official compensation. checkin runs daily check-in for both editions now (direct connection, desktop headers), scheduled via schedules.checkin and intlSchedules.checkin." },
     "mcp.run.accounts": { zh: "status 返回的账号 id；不填代表全部已启用账号", en: "Account IDs returned by status; omit to use all enabled accounts" },
     "mcp.run.task": { zh: "action=task 时的任务码，来自 board 的任务列表", en: "Task code for action=task, from the board task list" },
     "mcp.board.description": { zh: "WorkBuddy Plus 国内版与国际版账号的积分余额与积分包到期、近 7 天官方用量、猫猫旅行状态和连登天数。余额约每 3 分钟、近 7 天用量约每 15 分钟刷新；不会返回登录密钥。", en: "Credit balances and package expirations for WorkBuddy Plus accounts in WorkBuddy China and WorkBuddy AI, official usage for the last 7 days, Buddy travel status, and streak days. Balances refresh about every 3 minutes and last-7-day usage about every 15 minutes. Never returns sign-in secrets." },
@@ -1387,7 +1398,7 @@
     // CLI and installer
     "cli.confirmAllStopped": { zh: "先停止所有共用此数据目录的后台，再运行：bun cli.mjs recover-legacy-lock --confirm-all-stopped", en: "Stop every backend sharing this data directory first, then run: bun cli.mjs recover-legacy-lock --confirm-all-stopped" },
     "cli.legacyLockBackedUp": { zh: ({ dir }) => `已备份旧版后台锁：${dir}。现在可以启动新版后台。`, en: ({ dir }) => `Backed up the legacy backend lock: ${dir}. You can now start the new backend.` },
-    "cli.usage": { zh: "用法：bun cli.mjs status | board | run [all|activity|tasks|sweep|task <任务码>|travel|bonus|night|web|inspect] | pause | resume（同时暂停或开启国内版与国际版的定时）", en: "Usage: bun cli.mjs status | board | run [all|activity|tasks|sweep|task <task code>|travel|bonus|night|web|inspect] | pause | resume (pauses or resumes both China and International schedules)" },
+    "cli.usage": { zh: "用法：bun cli.mjs status | board | run [all|checkin|activity|tasks|sweep|task <任务码>|travel|bonus|night|web|inspect] | pause | resume（同时暂停或开启国内版与国际版的定时）", en: "Usage: bun cli.mjs status | board | run [all|checkin|activity|tasks|sweep|task <task code>|travel|bonus|night|web|inspect] | pause | resume (pauses or resumes both China and International schedules)" },
     "install.macOnly": { zh: "此自用安装器目前支持 macOS；其他平台可直接运行 server.mjs 并自行配置后台服务", en: "This personal installer currently supports macOS only; on other platforms run server.mjs and configure the background service yourself" },
     "install.replacedDuplicate": { zh: ({ file }) => `已停用重复的后台服务：${file}（原文件改名为 ${file}.replaced）`, en: ({ file }) => `Disabled the duplicate backend service: ${file} (renamed to ${file}.replaced)` },
     "install.startFailed": { zh: ({ detail }) => `后台服务启动失败：${detail}`, en: ({ detail }) => `Backend service failed to start: ${detail}` },
@@ -1397,7 +1408,7 @@
 
   const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const MCP_META_KEYS = new Set(["msgId", "msgParams", "errorMeta", "errorStatus", "logFailed", "errorMsgId", "errorMsgParams", "noteId", "stateId", "blockedId", "noticeMsgId", "noticeMsgParams"]);
-  const ACTION_IDS = ["all", "activity", "tasks", "sweep", "task", "travel", "buddy", "compensation", "bonus", "night", "web", "inspect"];
+  const ACTION_IDS = ["all", "checkin", "activity", "tasks", "sweep", "task", "travel", "buddy", "compensation", "bonus", "night", "web", "inspect"];
   const ACTION_BY_ZH = new Map(ACTION_IDS.map(id => [MESSAGES[`action.${id}`].zh, id]));
   const OUTCOME_BY_ZH = new Map([["部分失败", "engine.outcomePartial"], ["被限流", "engine.outcomeLimited"], ["失败", "engine.outcomeFailed"]]);
   const WHY_BY_ZH = new Map([["设置指定", "webagent.why.setting"], ["当前免费", "webagent.why.free"], ["没有免费模型", "webagent.why.noFree"], ["备用", "webagent.why.fallback"]]);

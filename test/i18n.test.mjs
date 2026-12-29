@@ -191,7 +191,7 @@ test("English board and usage views render from the same snapshot and follow a l
   const host = new Element("div");
   WBBoard.render(host, view, now, {});
   const english = collectText(host).join(" | ");
-  for (const expected of ["Board", "Usage", "Accounts & health", "Tasks", "Schedule & Logs", "Models", "China", "Earned today", "Daily check-in", "credits"])
+  for (const expected of ["Board", "Usage", "Accounts & health", "Tasks", "Schedule & Logs", "China", "Earned today", "Daily check-in", "credits"])
     assert.ok(english.includes(expected), `English board shows "${expected}"`);
   assert.doesNotMatch(english, /[\u4e00-\u9fff]/, "no Chinese UI copy leaks into the English board: " + english.match(/[\u4e00-\u9fff]+/g)?.slice(0, 5).join(", "));
 
@@ -286,8 +286,8 @@ test("standalone panel updates visible copy on languagechange without dropping f
   }
   const statusPayload = {
     version: "0.8.58",
-    config: { enabled: true, intlEnabled: false, schedules: { daily: ["09:00"], tasks: [], sweep: [], night: [] }, intlSchedules: { daily: [], web: [] }, timezone: "Asia/Shanghai", proxy: "", intlProxy: "", spread: 10, intlWeb: true, campaignApp: false, skillShare: true, disabledAccounts: [], pausedAccounts: [] },
-    intlSchedules: { daily: [], web: [] }, intlModels: [], magpieTimezone: "Asia/Shanghai",
+    config: { enabled: true, intlEnabled: false, schedules: { checkin: [], daily: ["09:00"], tasks: [], sweep: [], night: [] }, intlSchedules: { checkin: [], daily: [], web: [] }, timezone: "Asia/Shanghai", proxy: "", intlProxy: "", spread: 10, intlWeb: true, campaignApp: false, skillShare: true, disabledAccounts: [], pausedAccounts: [] },
+    intlSchedules: { checkin: [], daily: [], web: [] }, intlModels: [], magpieTimezone: "Asia/Shanghai",
     accounts: [{ id: "cn:1", name: "Demo", realm: "cn", enterprise: false, enabled: true }]
   };
   const boardPayload = { generated: new Date().toISOString(), at: Date.now(), enabled: true, version: "0.8.58", accounts: [{ id: "cn:1", name: "Demo", realm: "cn", enterprise: false, enabled: true, errors: {}, health: { state: "normal", failures: 0 } }], jobs: [], today: { timezone: "Asia/Shanghai", slots: [], next: null } };
@@ -328,7 +328,7 @@ test("standalone panel updates visible copy on languagechange without dropping f
   await form.onsubmit({ preventDefault() {}, currentTarget: form });
   assert.equal(nodes.get("saved").textContent, "已保存");
   assert.equal(calls.find(call => call.path === "/api/config").headers["Accept-Language"], "zh-CN");
-  const dailyInput = nodes.get("schedule-fields").children[0].children[1];
+  const dailyLabel = nodes.get("schedule-fields").children.find(n => n.children[1]?.name === "schedule-daily"), dailyInput = dailyLabel.children[1];
   dailyInput.value = "07:45";
   tzInput.value = "UTC";
   navigator.languages = ["en-US"];
@@ -337,8 +337,8 @@ test("standalone panel updates visible copy on languagechange without dropping f
   await setImmediate();
   assert.equal(context.WBI18n.locale, "en");
   assert.equal(nodes.get("cn-state").textContent, "· Schedule on");
-  assert.equal(nodes.get("schedule-fields").children[0].firstChild.nodeValue, "Activity / travel / streak rewards");
-  assert.equal(nodes.get("schedule-fields").children[0].children[1].value, "07:45", "unsaved schedule draft survives languagechange");
+  assert.equal(dailyLabel.firstChild.nodeValue, "Activity / travel / streak rewards");
+  assert.equal(nodes.get("schedule-fields").children.find(n => n.children[1]?.name === "schedule-daily").children[1].value, "07:45", "unsaved schedule draft survives languagechange");
   assert.equal(tzInput.value, "UTC", "unsaved timezone draft survives languagechange");
   assert.match(nodes.get("run-scope-note").textContent, /all enabled accounts/);
   assert.equal(nodes.get("saved").textContent, "Saved");

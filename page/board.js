@@ -76,13 +76,13 @@
   const parts = { balance: "积分", usage: "用量", travel: "猫猫旅行", streak: "连登", tasks: "成长任务", campaigns: "活动", growth: "能量与 Buddy", checkin: "签到", compensation: "官方补偿", buddy: "Buddy 盲盒", checkinUpstream: "官方签到" };
 
   const store = key => ({ get() { try { return localStorage.getItem(key); } catch { return null; } }, set(v) { try { localStorage.setItem(key, v); } catch {} } });
-  const savedTab = store("wb-tab"), savedView = store("wb-view"), orderSaved = store("wb-order"), remembered = store("wb-realm"), navSaved = store("wb-nav");
+  const savedTab = store("wb-tab"), savedView = store("wb-view"), orderSaved = store("wb-order"), navSaved = store("wb-nav");
   const signinDismissedStore = store("wb-signin-dismissed");
   let dismissedSignin = signinDismissedStore.get();
   const taskCardsSaved = store("wb-task-cards"), taskAccountsSaved = store("wb-task-accounts");
   let navSide = navSaved.get() === "side", layout;
 
-  const tabs = [["board", "看板"], ["usage", "用量"], ["accounts", "账号与健康"], ["tasks", "任务"], ["schedule", "定时与记录"], ["models", "模型"]];
+  const tabs = [["board", "看板"], ["usage", "用量"], ["accounts", "账号与健康"], ["tasks", "任务"], ["schedule", "定时与记录"]];
   const boardViews = [["list", "列表"], ["rings", "圆环"], ["widgets", "小组件"]];
   const abroad = a => a.realm === "intl";
   let order = orderSaved.get() === "intl" ? "intl" : "cn", both = false;
@@ -90,13 +90,12 @@
   const rank = a => (abroad(a) === (order === "intl") ? 0 : 2) + (a.enterprise ? 1 : 0);
   const ordered = list => [...list].sort((a, b) => rank(a) - rank(b));
 
-  // Migrate legacy wb-view values ("tasks" / "models") cleanly into wb-tab.
+  // Migrate legacy wb-view value ("tasks") cleanly into wb-tab.
   const initRawView = savedView.get(), initRawTab = savedTab.get();
-  let tab = tabs.some(([k]) => k === initRawTab) ? initRawTab : (["tasks", "models"].includes(initRawView) ? initRawView : "board");
+  let tab = tabs.some(([k]) => k === initRawTab) ? initRawTab : (initRawView === "tasks" ? "tasks" : "board");
   let mode = boardViews.some(([k]) => k === initRawView) ? initRawView : "list";
   let realmFilter = "all", focus = null, last = null, switched = false;
   let alertDisclosure, taskFilter = "all", taskGroup = "account";
-  let realm = ["intl", "ent"].includes(remembered.get()) ? remembered.get() : "cn", byRate = false, onlyPromo = false, modelSearch = "", lockedOpen = true;
   const expanded = new Set(), unfolded = new Set(), grown = new Set();
   const earnedFilter = new Map(), earnedFolded = new Set();
   const earnedDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" });
@@ -112,14 +111,13 @@
     s.innerHTML = path;
     return s;
   };
-  const copyIcon = '<rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M10.5 5V3.5a1.5 1.5 0 0 0-1.5-1.5H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5H5"/>';
+
   const tabIcons = {
     board: '<rect x="2" y="2.5" width="5" height="5" rx="1.2"/><rect x="9" y="2.5" width="5" height="5" rx="1.2"/><rect x="2" y="9.5" width="5" height="4" rx="1.2"/><rect x="9" y="9.5" width="5" height="4" rx="1.2"/>',
     usage: '<path d="M2 13.5h12M4.5 10.5v-3m3.5 3V3m3.5 7.5V5.5"/>',
     accounts: '<circle cx="6" cy="5.5" r="2.3"/><path d="M2 13c0-2.2 1.8-4 4-4s4 1.8 4 4"/><path d="M10.5 7.5a2 2 0 1 0 0-4"/><path d="M12 13c0-1.6-.6-3-1.7-3.8"/>',
     tasks: '<path d="M2.5 4.5h11M2.5 8h6M2.5 11.5h5"/><path d="M10.2 10.5l1.5 1.5 2.8-3"/>',
-    schedule: '<circle cx="8" cy="8.2" r="5.5"/><path d="M8 5.2v3.2l2.1 1.2"/>',
-    models: '<path d="M8 2l5.2 3v6L8 14l-5.2-3V5L8 2z"/><path d="M2.8 5L8 8l5.2-3M8 8v6"/>'
+    schedule: '<circle cx="8" cy="8.2" r="5.5"/><path d="M8 5.2v3.2l2.1 1.2"/>'
   };
   const viewIcons = {
     list: '<path d="M3 4h10M3 8h10M3 12h10"/>',
@@ -147,19 +145,20 @@
     const streak = c.streak ? t(intl ? "连续签到 {days} 天" : "加油站连签 {days} 天", { days: c.streak }) : "";
     const plugin = t(intl ? "Magpie 官方插件" : "Magpie 官方 WorkBuddy 插件");
     const setting = t(intl ? "WorkBuddy AI · 每日签到" : "每日签到");
+    const own = c.source === "plus";
     if (c.outcome === "claimed" || c.outcome === "done") {
-      const via = c.source === "upstream" ? t("来自上游签到") : c.at ? t("{time} 由 Magpie 签到", { time: clock(c.at) }) : "";
+      const via = c.source === "upstream" ? t("来自上游签到") : c.at ? (own ? t("{time} 由 Plus 签到", { time: clock(c.at) }) : t("{time} 由 Magpie 签到", { time: clock(c.at) })) : own ? t("Plus 今日已核对签到") : "";
       return { label: t("已签到{credit}", { credit: c.credit ? ` +${num(c.credit)}` : "" }), tone: "ok", note: [via, streak].filter(Boolean).join(" · ") };
     }
     return {
       pending: { label: t("签到中"), tone: "go", note: "" },
-      waiting: { label: t("未签到"), tone: "", note: t("Magpie 开着时会在当天自动签到") },
+      waiting: { label: t("未签到"), tone: "", note: own ? t("Plus 定时签到已开启，到点自动执行，也可手动签到") : t("Magpie 开着时会在当天自动签到") },
       closed: { label: t("活动未开放"), tone: "", note: t("Buddy 加油站当前没有签到活动") },
-      off: { label: t("自动签到未开启"), tone: "warn", note: t("请在 {plugin}中开启「{setting}」。", { plugin, setting }) },
+      off: { label: t("自动签到未开启"), tone: "warn", note: own ? t("在 Plus「设置」里给「每日签到」填入时段，并开启对应版本的定时") : t("请在 {plugin}中开启「{setting}」。", { plugin, setting }) },
       excluded: { label: t("自动签到未开启"), tone: "warn", note: t("请在 {plugin}的「{setting}」中开启此账号。", { plugin, setting }) },
-      inactive: { label: t("今天没签上"), tone: "warn", note: t("签到时账号今天还没活跃，Magpie 今天不会再试") },
-      ineligible: { label: t("需在客户端签到"), tone: "warn", note: t("WorkBuddy 不接受从 Magpie 给这个账号签到") }
-    }[c.outcome] || { label: t("签到失败"), tone: "urgent", note: c.message || t("请在 {plugin}中查看原因。", { plugin }) };
+      inactive: own ? { label: t("活动未开放"), tone: "", note: t("Buddy 加油站当前没有签到活动") } : { label: t("今天没签上"), tone: "warn", note: t("签到时账号今天还没活跃，Magpie 今天不会再试") },
+      ineligible: { label: t("需在客户端签到"), tone: "warn", note: own && c.message ? c.message : t("WorkBuddy 不接受从 Magpie 给这个账号签到") }
+    }[c.outcome] || { label: t("签到失败"), tone: "urgent", note: c.message || (own ? t("请在 Plus 的执行记录中查看原因。") : t("请在 {plugin}中查看原因。", { plugin })) };
   }
 
   function earned(a, now) {
@@ -235,7 +234,7 @@
   };
   const setMode = next => { mode = next; savedView.set(next); if (next !== "rings") focus = null; again(); };
 
-  const kinds = { daily: "活跃 · 旅行 · 福利", tasks: "成长任务", sweep: "补领清扫", night: "夜猫子", "intl-daily": "活跃 · 福利", "intl-web": "网页会话" };
+  const kinds = { checkin: "每日签到", daily: "日常综合", tasks: "成长任务", sweep: "补领清扫", night: "夜猫子", "intl-daily": "活跃 · 福利", "intl-web": "网页会话", "intl-checkin": "每日签到" };
   const slotName = kind => kinds[kind] ? t(kinds[kind]) : kind;
   const slotStates = { succeeded: ["完成", "ok"], partial: ["部分失败", "warn"], failed: ["失败", "urgent"], deferred: ["稍后重试", "warn"], running: ["执行中", "go"], queued: ["排队中", "go"], interrupted: ["中断", "warn"], cancelled: ["已停止", ""], skipped: ["已跳过", ""], upcoming: ["待执行", ""], pending: ["等待补跑", "warn"], missed: ["已错过", ""] };
   const slotState = status => slotStates[status] ? [t(slotStates[status][0]), slotStates[status][1]] : [status, ""];
@@ -296,7 +295,7 @@
     return box;
   }
 
-  const actionNames = { all: "全部任务", activity: "连登活跃", tasks: "成长任务", sweep: "补领奖励", task: "单项任务", travel: "猫猫旅行", buddy: "Buddy 盲盒", compensation: "官方补偿", bonus: "连登福利", night: "夜猫子", web: "网页会话", inspect: "状态查询" };
+  const actionNames = { all: "全部任务", checkin: "每日签到", activity: "连登活跃", tasks: "成长任务", sweep: "补领奖励", task: "单项任务", travel: "猫猫旅行", buddy: "Buddy 盲盒", compensation: "官方补偿", bonus: "连登福利", night: "夜猫子", web: "网页会话", inspect: "状态查询" };
   const channelNames = [["all", "全部"], ["task", "任务"], ["chat", "对话"], ["system", "系统"]];
   const actionChannel = action => action === "web" ? "chat" : action === "inspect" ? "system" : "task";
   const badJob = job => ["failed", "partial", "deferred", "interrupted"].includes(job.status);
@@ -2039,157 +2038,6 @@
     return box;
   }
 
-  // Models tab
-  const realms = [["ent", "企业"], ["cn", "国内版"], ["intl", "国际版"]], realmName = { ent: "企业", cn: "国内版", intl: "国际版" };
-
-  function levels(r) {
-    const cell = el("div", "wb-mreason");
-    if (!r) { cell.append(el("span", "wb-sub", "—")); cell.title = t("官方配置没有列出推理档位"); return cell; }
-    const list = el("span", "wb-levels");
-    r.levels.forEach((l, i) => { if (i) list.append(" "); list.append(el(l === r.default && !r.fixed ? "strong" : "span", undefined, l)); });
-    cell.append(list);
-    if (r.fixed || r.off) cell.append(el("span", "wb-sub", r.fixed ? t("固定") : t("可关")));
-    cell.title = r.fixed ? t("只有 {level} 一档", { level: r.levels[0] }) : t("可选 {levels}{def}{off}", { levels: r.levels.join(" / "), def: r.default ? t("，默认 {level}", { level: r.default }) : "", off: r.off ? t("；可以关闭思考") : t("；思考不能关闭") });
-    return cell;
-  }
-  const ctx = n => !n ? "—" : n >= 1e6 ? `${+(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : `${Math.round(n / 1000)}K`;
-  const times = r => `×${r.toFixed(2)}`;
-  const copyKey = () => { const n = globalThis.navigator; return /Mac|iPhone|iPad/.test(n?.userAgentData?.platform || n?.platform || "") ? "⌘C" : "Ctrl+C"; };
-
-  function copier(id) {
-    const b = el("button", "wb-copy"), text = el("span", undefined, id), note = el("span", "wb-copy-note");
-    b.type = "button";
-    b.setAttribute("aria-label", t("复制模型 ID {id}", { id }));
-    b.append(text, icon(copyIcon), note);
-    b.onclick = async () => {
-      try { await navigator.clipboard.writeText(id); note.textContent = t("已复制"); }
-      catch {
-        const range = document.createRange(), pick = getSelection();
-        range.selectNodeContents(text); pick.removeAllRanges(); pick.addRange(range);
-        note.textContent = t("按 {key} 复制", { key: copyKey() });
-      }
-      setTimeout(() => { note.textContent = ""; }, 1600);
-    };
-    return b;
-  }
-
-  function modelRow(m, locked, planName) {
-    const row = el("div", "wb-mrow"), name = el("div", "wb-mname"), title = el("div", "wb-mtitle"), rate = el("div", "wb-rate");
-    title.append(el(locked ? "span" : "strong", locked ? "wb-mlocked-name" : undefined, m.name));
-    if (m.isDefault) title.append(el("span", "wb-pill ok", t("默认")));
-    if (locked) title.append(el("span", "wb-pill outline", "Pro"));
-    if (m.promo && !locked) { const p = el("span", "wb-pill promo", m.promo.label); p.title = [m.promo.note, m.promo.until && t("至 {time}", { time: when(m.promo.until) })].filter(Boolean).join(" · "); title.append(p); }
-    if (m.tier && !m.tier.exclusive) { const tier = el("span", "wb-pill outline", m.tier.label); tier.title = m.tier.note; title.append(tier); }
-    if (locked) row.title = m.tier?.note || t("{plan} 计划不能用", { plan: planName });
-    name.append(title, el("span", "wb-mdesc", m.desc));
-    if (m.rate === null) rate.append(el("span", "wb-sub", t("随任务浮动")));
-    else if (m.rate === 0) rate.append(el("span", "wb-pill ok wb-free", t("免费")));
-    else rate.append(el("strong", !locked && m.rate >= 3 ? "costly" : undefined, times(m.rate)));
-    if (!locked && m.promo?.rate !== undefined && m.promo.rate !== m.rate) {
-      const off = el("span", "wb-rate-off", `${m.promo.hours ? `${m.promo.hours} ` : ""}${m.promo.approx ? t("约 ") : ""}${m.promo.rate === 0 ? t("免费") : times(m.promo.rate)}`);
-      off.title = m.promo.note;
-      rate.append(off);
-    }
-    row.append(name, copier(m.id), levels(m.reasoning), el("span", "wb-num wb-mctx", ctx(m.context)), rate);
-    return row;
-  }
-
-  function modelHead(label) {
-    const head = el("div", "wb-mrow wb-mhead");
-    const reason = el("span", "wb-mreason", t("推理档位"));
-    reason.title = t("官方配置里的原生推理档位，加粗的是默认档");
-    head.append(el("span", undefined, label), el("span", undefined, t("模型 ID")), reason, el("span", "wb-num wb-mctx", t("上下文")), el("span", "wb-num", t("倍率")));
-    return head;
-  }
-
-  function modelsContent(r, all, where) {
-    const host = el("div", "wb-models-body");
-    if (!r) { host.append(el("p", "wb-calm", t(realm === "intl" ? "Magpie 里没有登录 WorkBuddy 国际版（workbuddy-ai）。登录后这里会显示国际版模型和你的计划。" : all.ent ? "没有国内个人账号，国内版列表要用个人账号读取。" : "还没有读到国内版模型，看板刷新后显示。"))); return host; }
-    if (r.error) { host.append(el("p", "wb-calm", t("{where}模型读取失败：{error}", { where, error: r.error }))); return host; }
-
-    const plan = r.plan || { name: "Free", paid: false };
-    const q = modelSearch.trim().toLowerCase();
-    const match = m => (!onlyPromo || m.rate === 0 || !!m.promo) && (!q || String(m.name || "").toLowerCase().includes(q) || String(m.id || "").toLowerCase().includes(q));
-    const allLocked = plan.paid ? [] : r.models.filter(m => m.tier?.exclusive), allOpen = r.models.filter(m => !allLocked.includes(m));
-    const sort = list => byRate ? [...list].sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity)) : list;
-    const open = sort(allOpen).filter(match), locked = sort(allLocked).filter(match);
-
-    const priced = allOpen.filter(m => m.rate !== null).sort((a, b) => a.rate - b.rate), [best, next] = priced;
-    const promos = allOpen.filter(m => m.promo), promoKinds = new Map();
-    for (const m of promos) promoKinds.set(m.promo.label, (promoKinds.get(m.promo.label) || 0) + 1);
-    const queued = allOpen.filter(m => m.tier && !m.tier.exclusive);
-    const cells = [
-      [t("你现在能用"), allLocked.length ? t("{count} 个模型", { count: allOpen.length }) : t("全部 {count} 个", { count: allOpen.length }),
-        allLocked.length ? t("共 {total} 个，另外 {locked} 个是 Pro-only", { total: r.models.length, locked: allLocked.length }) : queued.length ? t("不开会员也能用；{count} 个高峰时会员优先", { count: queued.length }) : t("当前计划全部可用")],
-      realm === "intl"
-        ? [t("{where}账号", { where }), t("{plan} 计划", { plan: plan.name }), `${r.account || ""}${allLocked.length ? t(" · 升级 Pro 才能用全部") : ""}`]
-        : realm === "ent" ? [t("企业账号"), r.account || t("企业"), t("模型由企业配置决定，按企业额度扣")]
-        : [t("正在优惠"), promos.length ? t("{count} 个模型", { count: promos.length }) : t("没有"), [...promoKinds].map(([k, n]) => `${k} ${n}`).join(" · ") || t("官方没有进行中的优惠")],
-      [t("最省积分"), best ? `${best.name} ${best.rate === 0 ? t("免费") : times(best.rate)}` : "—", next ? t("其次 {name} {rate}", { name: next.name, rate: next.rate === 0 ? t("免费") : times(next.rate) }) : ""]
-    ];
-    const strip = el("div", "wb-kpis wb-kpis-3");
-    for (const [k, v, sub] of cells) { const cell = el("div", "wb-kpi"); cell.append(el("span", "wb-sub", k), el("strong", undefined, v), el("span", "wb-sub", sub)); strip.append(cell); }
-    host.append(strip);
-
-    const hint = el("div", "wb-models-hint");
-    hint.append(el("span", "wb-sub", t(realm === "intl" ? "倍率是每次请求按基准扣积分的倍数：×0.5 扣一半，×2 扣两倍。点模型 ID 复制。" : realm === "ent" ? "企业账号读到的列表，只能用这里的模型。点模型 ID 复制。" : all.ent ? "个人账号读到的列表；企业账号的模型看「企业」。点模型 ID 复制。" : "个人账号读到的列表；企业账号的模型由企业配置决定，可能不同。点模型 ID 复制。")));
-    host.append(hint);
-
-    const table = el("section", "wb-mtable");
-    table.setAttribute("aria-label", t("{where}可用模型", { where }));
-    const headTitle = realm === "ent" ? t("企业可用模型") : allLocked.length ? t("{plan} 用户可用模型", { plan: plan.name }) : t("全部用户可用模型");
-    table.append(modelHead(t("{title}：{count}", { title: headTitle, count: open.length })));
-    if (open.length) table.append(...open.map(m => modelRow(m, false, plan.name)));
-    else table.append(el("p", "wb-calm wb-pad", t("没有匹配的模型")));
-    host.append(table);
-
-    if (locked.length) {
-      const shut = el("section", "wb-mtable wb-locked"), toggle = el("button", "wb-disclosure"), rows = el("div");
-      const label = /pro/i.test(locked[0].tier.label) ? "Pro-only" : locked[0].tier.label;
-      shut.setAttribute("aria-label", t("{label} 模型", { label }));
-      toggle.type = "button";
-      toggle.setAttribute("aria-expanded", String(lockedOpen));
-      toggle.append(icon('<rect x="3" y="7" width="10" height="7" rx="1.8"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>', 14), el("strong", undefined, t("{label} 模型：{count}", { label, count: locked.length })),
-        el("span", "wb-sub wb-grow", t("{plan} 账号请求这些模型会被 WorkBuddy 拒绝，选模型时跳过它们", { plan: plan.name })), el("span", "wb-chevron", "›"));
-      rows.hidden = !lockedOpen;
-      rows.append(...locked.map(m => modelRow(m, true, plan.name)));
-      toggle.onclick = () => { lockedOpen = !lockedOpen; toggle.setAttribute("aria-expanded", String(lockedOpen)); rows.hidden = !lockedOpen; };
-      shut.append(toggle, rows);
-      host.append(shut);
-    }
-    host.append(el("p", "wb-legend", t("读自 WorkBuddy 官方模型配置，与 WorkBuddy 客户端的模型列表一致 · {time} 更新 · 倍率与限制以官方为准", { time: when(all.at) })));
-    return host;
-  }
-
-  function modelsView(view) {
-    const box = el("div", "wb-view-models"), all = view?.models || {}, shown = realms.filter(([k]) => k !== "ent" || all.ent);
-    if (!shown.some(([k]) => k === realm)) realm = "cn";
-    const bar = el("div", "wb-models-bar");
-    bar.append(segs(shown.map(([k, label]) => [k, all[k]?.models ? `${t(label)} ${all[k].models.length}` : t(label)]), realm, v => { realm = v; remembered.set(v); again(); }, t("选择版本")));
-
-    const tools = el("div", "wb-models-tools");
-    const search = el("input", "wb-search");
-    search.type = "search";
-    search.placeholder = t("搜索模型名称或 ID…");
-    search.value = modelSearch;
-    const promoBtn = el("button", `wb-filter-btn${onlyPromo ? " on" : ""}`, t("仅看免费/优惠"));
-    promoBtn.type = "button";
-    promoBtn.onclick = () => { onlyPromo = !onlyPromo; again(); };
-    tools.append(search, promoBtn, segs([["official", t("官方顺序")], ["rate", t("倍率从低到高")]], byRate ? "rate" : "official", v => { byRate = v === "rate"; again(); }, t("排序")));
-    bar.append(tools);
-    box.append(bar);
-
-    const r = all[realm], where = t(realmName[realm]);
-    const bodyHost = el("div");
-    bodyHost.append(modelsContent(r, all, where));
-    search.oninput = () => {
-      modelSearch = search.value;
-      bodyHost.replaceChildren(modelsContent(r, all, where));
-    };
-    box.append(bodyHost);
-    return box;
-  }
-
   // Tasks Center: growth tasks + filters/grouping + Cat travel & Campaign companions.
   function taskBadgeCount(rows) {
     return rows.filter(a => !a.enterprise && !abroad(a) && !a.paused).reduce((sum, a) =>
@@ -2688,7 +2536,6 @@
     if (tab === "accounts") body = accountsView(rows, view, now);
     else if (tab === "tasks") body = tasksView(rows, now);
     else if (tab === "schedule") body = scheduleWorkbench(view, now);
-    else if (tab === "models") body = modelsView(view);
     else if (tab === "usage" && globalThis.WBUsage) body = WBUsage.render(rows, view, now, hooks.onUsageHistory);
     else body = boardTab(rows, view, now);
 
@@ -2790,7 +2637,7 @@
   }
 
   const scheduleTimes = value => [...new Set(value.split(/[,，\s]+/).filter(Boolean))].sort();
-  const hasScheduleFields = (domestic, intl) => [[domestic, ["daily", "tasks", "sweep", "night"]], [intl, ["daily", "web"]]]
+  const hasScheduleFields = (domestic, intl) => [[domestic, ["checkin", "daily", "tasks", "sweep", "night"]], [intl, ["checkin", "daily", "web"]]]
     .every(([plan, keys]) => keys.every(key => Array.isArray(plan?.[key]) && plan[key].every(t => typeof t === "string")));
   const settingsChanges = (before, after) => Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before?.[key])));
 

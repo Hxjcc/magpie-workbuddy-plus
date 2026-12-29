@@ -12,7 +12,7 @@ import { checkin, collect, usageSince, usageWindow, writePage } from "./board.mj
 import { billingTimezone, dayRange, missingWindows, UsageHistory } from "./usage-history.mjs";
 import { ledger } from "./history.mjs";
 import { routingRefusals } from "./limits.mjs";
-import { chinaModels, enterpriseModels, intlModels } from "./models.mjs";
+import { intlModels } from "./models.mjs";
 import { dropped } from "./network.mjs";
 import { syncChoices, syncView } from "./sync/view.mjs";
 import { envLocale, error as i18nError, legacy, cleanParams, cleanText, meta, ref, text as translate } from "./i18n.mjs";
@@ -325,7 +325,8 @@ export class Runner {
     const config = this.config({ resolveZone: false }), preference = config.timezone;
     const hostZone = magpieTimezone(config.magpieDir);
     if (preference === "magpie") config.timezone = hostZone;
-    const found = checkins(config), at = new Date(), now = +at, { day } = calendar(at, config.timezone);
+    const found = { ...checkins(config), plus: true, plusCnOn: config.enabled !== false && (config.schedules?.checkin?.length > 0), plusIntlOn: config.intlEnabled !== false && (intlSchedules(config).checkin?.length > 0) };
+    const at = new Date(), now = +at, { day } = calendar(at, config.timezone);
     const checkinDay = calendar(at, checkinTimezone).day;
     let usageHistory = {}, logins = [], loginsKnown = false;
     try {
@@ -389,7 +390,7 @@ export class Runner {
           ...(restricted?.day === day ? { restricted: { at: restricted.at, message: restricted.message, ...(restricted.msgId ? meta(restricted.msgId, restricted.msgParams) : {}) } } : {}),
           ...(webPaused?.day === day ? { webPaused: { at: webPaused.at, message: webPaused.message, ...(webPaused.msgId ? meta(webPaused.msgId, webPaused.msgParams) : {}) } } : {})
         };
-      }), models: this.board.models || null,
+      }), intlModels: (this.board.models?.intl?.models || []).map(({ id, name, rate, promo, tier }) => ({ id, name, rate, promo, tier })),
       intl: { enabled: config.intlEnabled && !schedulePaused, web: config.intlWeb !== false, accounts: rows.filter(a => a.realm === "intl").length }, request: this.state.pageRequest || null, pageReceipts: this.state.pageReceipts, today, signin,
       networkPaused: this.networkNotice(config, now),
       jobs, prizeReminders, pastPrizeJobs
@@ -616,22 +617,19 @@ export class Runner {
     } };
     return guard;
   }
+  // Only WorkBuddy AI's catalog is still read, for the daily web session's
+  // free-model choice and its settings picker (the Models page is gone).
   async refreshModels(config, round = {}, read = true) {
     const list = this.list(config).filter(a => !a.magpieOff);
-    const mine = list.find(a => a.realm === "cn" && !a.enterprise), firm = list.find(a => a.realm === "cn" && a.enterprise), abroad = list.find(a => a.realm === "intl");
+    const abroad = list.find(a => a.realm === "intl");
     const now = Date.now();
-    const scope = JSON.stringify([firm, mine, abroad].map(a => a && [...boardSource(config, a), a.name, a.auth.expires, a.auth.expires > 0 && a.auth.expires <= now]));
+    const scope = JSON.stringify([abroad].map(a => a && [...boardSource(config, a), a.name, a.auth.expires, a.auth.expires > 0 && a.auth.expires <= now]));
     const saved = this.modelSnapshot;
-    // Catalogs also query the account’s resource summary.
+    // The catalog also queries the account’s resource summary.
     if (!read) return saved?.scope === scope ? saved.models : undefined;
     if (saved?.scope === scope && now < saved.until) return saved.models;
-    const models = { at: now };
-    const client = (account, beforeSend) => new WorkBuddyClient(account, config, { gap: 300, ...this.clientOptions, beforeSend });
-    const sources = [
-      ["ent", firm, (a, check) => enterpriseModels(client(a, check))],
-      ["cn", mine, (a, check) => chinaModels(client(a, check))],
-      ["intl", abroad, (a, beforeSend) => intlModels(a, { proxy: proxyFor(config, "intl"), ...(this.clientOptions.fetcher ? { fetcher: this.clientOptions.fetcher } : {}), beforeSend })]
-    ];
+    const models = { at: now }, sources = [];
+    if (abroad) sources.push(["intl", abroad, (a, beforeSend) => intlModels(a, { proxy: proxyFor(config, "intl"), ...(this.clientOptions.fetcher ? { fetcher: this.clientOptions.fetcher } : {}), beforeSend })]);
     let interrupted = false;
     for (const [kind, account, read] of sources) {
       if (!account) continue;
@@ -647,7 +645,7 @@ export class Runner {
       if (account && !this.pollAccount(config, account)) { delete models[kind]; interrupted = true; }
     }
     if (round.automatic && round.revision !== this.refreshRevision) return;
-    const offers = Object.values(models).flatMap(r => r.models || []).map(m => m.promo?.until).filter(t => t > now);
+    const offers = (models.intl?.models || []).map(m => m.promo?.until).filter(t => t > now);
     this.modelSnapshot = interrupted ? null : { scope, models, until: Math.min(now + MODELS_MAX_AGE, ...offers) };
     if (interrupted) this.boardStale = true;
     return models;
@@ -904,10 +902,12 @@ export class Runner {
     const row = { ...a, balance: shown, ...(streak ? { streak: streakView } : {}) };
     if (a.enterprise) return row;
     const provider = a.realm === "intl" ? "workbuddy-ai" : "workbuddy";
-    row.checkin = checkin(found, key, checkinDay, checkinUpstream, checkinTimezone, provider);
+    row.checkin = checkin(found, key, checkinDay, checkinUpstream, checkinTimezone, provider, { on: a.realm === "intl" ? found.plusIntlOn : found.plusCnOn, record: this.state.checkins?.[a.id] });
     if (balance?.grants) {
-      const signed = found.records[`${provider}|${key}`];
-      const checkinGrant = signed?.outcome === "claimed" ? { at: Date.parse(signed.claimed || signed.at), credit: Number(signed.credit) } : null;
+      const signed = found.records[`${provider}|${key}`], own = this.state.checkins?.[a.id];
+      const ownClaimed = own?.day === checkinDay && own.outcome === "claimed" ? { at: Number(own.at), credit: Number(own.credit) } : null;
+      const magpieClaimed = signed?.outcome === "claimed" ? { at: Date.parse(signed.claimed || signed.at), credit: Number(signed.credit) } : null;
+      const checkinGrant = ownClaimed || magpieClaimed;
       const logs = this.state.jobs.flatMap(job => job.accounts.includes(a.id) ? job.logs.filter(l => l.account === a.id) : []);
       row.ledger = ledger(balance, a.usage, logs, checkinGrant, now, 7, a.realm, tierCredits);
     }
@@ -1261,12 +1261,17 @@ export class Runner {
     controller.abort(i18nError("runner.userStopped"));
   }
   tick(now = new Date()) {
-    const config = this.config();
+    const config = this.config(), zone = config.timezone;
     if (syncView(config.magpieDir, +now)?.paused) return;
-    const { day, time } = calendar(now, config.timezone);
-    if (this.recoveryDay(day, config.timezone)) return;
+    const { day, time } = calendar(now, zone);
+    if (this.recoveryDay(day, zone)) return;
     const current = new Set([networkRoute(config, "cn"), networkRoute(config, "intl")]);
     let changed = false;
+    // Cross-day slot reuse is only for a real timezone switch. Reusing it on
+    // ordinary days hid yesterday's late catch-up inside a 22h window while the
+    // board still showed today's slot as pending forever.
+    const switched = this.state.slotZone !== undefined && this.state.slotZone !== zone;
+    if (this.state.slotZone !== zone) { this.state.slotZone = zone; changed = true; }
     for (const [route, network] of Object.entries(this.state.networkByRoute || {})) {
       if (network.pausedUntil && network.pausedUntil <= +now) { delete network.pausedUntil; changed = true; }
       if (!current.has(route) && !network.pausedUntil) { delete this.state.networkByRoute[route]; changed = true; }
@@ -1284,29 +1289,38 @@ export class Runner {
         if (runAt > time) continue;
         // A morning night slot (e.g. 01:01) belongs to that date's early morning, never its 23:00 evening.
         if (kind === "night" && (runAt < "08:00" ? time >= "08:00" : time < "23:00")) continue;
-        let slotDay = day, key = `${day}:${kind}:${slot}`, previous = this.state.slots[key];
+        let slotDay = day, key = `${day}:${kind}:${slot}`, previous = this.state.slots[key], reused = false;
         // When the effective timezone changes, the same wall-clock slot can
         // acquire a new local date. Reuse a recent record instead of running
         // a successful slot twice. Night slots dedup only on their own slot key
         // so a late morning catch-up never suppresses the next night's run. A
         // retryable record keeps its original key so the normal retry limit and
         // cooldown still apply.
-        if (!previous && kind !== "night") {
+        if (!previous && kind !== "night" && switched) {
           const recent = this.recentSlot(kind, slot, +now);
           if (recent) {
             previous = recent.record;
             key = recent.key;
             slotDay = key.slice(0, 10);
+            reused = key !== `${day}:${kind}:${slot}`;
           }
         }
         if (previous) {
           // With no outcome in a legacy record, don't assume it failed and replay it.
           const retryStatus = retryable(previous.status) || (kind === "night" && previous.inactive === true);
-          if (!retryStatus || previous.attempts >= 3 || now - new Date(previous.finished) < 15 * 60_000) continue;
+          if (!retryStatus || previous.attempts >= 3 || now - new Date(previous.finished) < 15 * 60_000) {
+            // Leave a same-day alias so the board shows the reused outcome, not "pending" forever.
+            if (reused && !this.state.slots[`${day}:${kind}:${slot}`]) {
+              this.state.slots[`${day}:${kind}:${slot}`] = { ...previous, zone, aliasOf: key };
+              this.save();
+            }
+            continue;
+          }
         }
         this.submit(group, ids, `schedule:${kind}:${slot}`, { retryOf: previous?.job, slot: { key, day: slotDay, previous } });
+        if (this.state.slots[`${slotDay === day ? day : key.slice(0, 10)}:${kind}:${slot}`]) this.state.slots[`${slotDay}:${kind}:${slot}`].zone = zone;
         // Retain a week of slot/event deduplication, rather than an unbounded ledger.
-        const cutoff = calendar(new Date(now - 7 * 86400_000), config.timezone).day;
+        const cutoff = calendar(new Date(now - 7 * 86400_000), zone).day;
         for (const k of Object.keys(this.state.slots)) if (k.slice(0, 10) < cutoff) delete this.state.slots[k];
         for (const k of Object.keys(this.state.reports)) if (k.slice(-10) < cutoff) delete this.state.reports[k];
         this.save();

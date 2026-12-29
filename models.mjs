@@ -1,12 +1,11 @@
 import { UpstreamError } from "./client.mjs";
 import { error } from "./i18n.mjs";
 
-// The model lists WorkBuddy's own client shows, from its product config
-// (/v3/config): each model's credit multiplier, context, the tier that gates
-// it and any promotion running, plus the account's plan from the billing
-// summary. Read only: no model is called and no credit is spent.
+// WorkBuddy AI's model list from its product config (/v3/config), used only
+// to pick the daily web session's model and fill its settings picker. Read
+// only: no model is called and no credit is spent.
 const round = n => Math.round(n * 100) / 100;
-const china = "https://copilot.tencent.com", intl = "https://www.workbuddy.ai";
+const intl = "https://www.workbuddy.ai";
 
 // "x0.34 credits", "x0.00", "0.50x" and 0 are rates; "" (Auto) floats with the task.
 export function creditsOf(c) {
@@ -81,19 +80,6 @@ const planOf = sum => {
   const s = sum?.Response?.Data ?? sum ?? {};
   return { name: s.SubscriptionPackageName || (s.IsPaidUser ? "Pro" : "Free"), paid: s.IsPaidUser === true };
 };
-
-// China: through a domestic account's client.
-export async function chinaModels(client, now = Date.now()) {
-  const models = catalog(await client.request("/v3/config", { base: china }), now);
-  const plan = planOf(await client.request("/billing/meter/get-user-resource-summary", { body: {}, base: china }));
-  return { models, plan, account: client.account.name };
-}
-
-// An enterprise: its own list, set by the enterprise and read with its login;
-// its allowance, not a plan, decides what it may spend.
-export async function enterpriseModels(client, now = Date.now()) {
-  return { models: catalog(await client.request("/v3/config"), now), plan: { name: "企业", paid: true }, account: client.account.name };
-}
 
 // International: its login is Magpie's to renew, so an expired one is reported,
 // never refreshed here.

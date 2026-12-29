@@ -2,7 +2,7 @@
 // only read them on recovery. Never replay a request to discover its result.
 globalThis.WBRequests = function ({ options, receipt, changed, history, wake, restoreConfig, settingsSnapshotAt }) {
   const t = (source, vars) => globalThis.WBI18n ? globalThis.WBI18n.t(source, vars) : String(source).replace(/\{(\w+)\}/g, (match, key) => vars && Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match);
-  const jobs = new Set(["all", "activity", "tasks", "sweep", "task", "travel", "buddy", "bonus", "compensation", "night", "web", "inspect", "retry", "relogin"]);
+  const jobs = new Set(["all", "checkin", "activity", "tasks", "sweep", "task", "travel", "buddy", "bonus", "compensation", "night", "web", "inspect", "retry", "relogin"]);
   const maxAge = 10 * 60_000, receiptWait = 30_000; // The runner also rejects first deliveries at ten minutes.
   let active, sending = false, receiptTimer, expiryTimer, started = false, inspected = false;
   const locked = () => !!active && !active.expired;

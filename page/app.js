@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const t = (source, vars) => globalThis.WBI18n ? globalThis.WBI18n.t(source, vars) : String(source).replace(/\{(\w+)\}/g, (match, key) => vars && Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match);
 const uiLocale = () => globalThis.WBI18n?.locale || "zh";
 const errorText = record => uiLocale() === "en" && globalThis.WBI18n ? globalThis.WBI18n.localizeError("en", record) : record.error;
-const names = { "usage-history": "历史用量", "open-github": "打开 GitHub", all: "执行所有任务", "pause-tasks": "暂停任务", "resume-tasks": "恢复任务", activity: "连登活跃", tasks: "成长任务", sweep: "补领奖励", task: "执行单任务", travel: "猫猫旅行", buddy: "开盲盒", compensation: "领取补偿", bonus: "连登福利", night: "夜猫子", inspect: "查询状态", web: "国际版网页会话", refresh: "刷新余额", login: "添加国内版账号", "login-intl": "添加国际版账号", relogin: "重新登录", pause: "暂停国内版定时", resume: "开启国内版定时", "intl-on": "开启国际版定时", "intl-off": "暂停国际版定时", retry: "重试失败任务", cancel: "停止执行", config: "保存设置" };
+const names = { "usage-history": "历史用量", "open-github": "打开 GitHub", all: "执行所有任务", checkin: "每日签到", "pause-tasks": "暂停任务", "resume-tasks": "恢复任务", activity: "连登活跃", tasks: "成长任务", sweep: "补领奖励", task: "执行单任务", travel: "猫猫旅行", buddy: "开盲盒", compensation: "领取补偿", bonus: "连登福利", night: "夜猫子", inspect: "查询状态", web: "国际版网页会话", refresh: "刷新余额", login: "添加国内版账号", "login-intl": "添加国际版账号", relogin: "重新登录", pause: "暂停国内版定时", resume: "开启国内版定时", "intl-on": "开启国际版定时", "intl-off": "暂停国际版定时", retry: "重试失败任务", cancel: "停止执行", config: "保存设置" };
 let pending = null, pendingAt; // Non-task settings and maintenance requests.
 let requestStatus, requestCheck, snapshotFailed = false, controlsLocked = false;
 function receiptFor(id) {
@@ -535,7 +535,7 @@ if (syncSection) {
   };
 }
 
-const kinds = ["daily", "tasks", "sweep", "night"], intlKinds = ["daily", "web"];
+const kinds = ["checkin", "daily", "tasks", "sweep", "night"], intlKinds = ["checkin", "daily", "web"];
 let edited = false, initialSettings, modelLocale = "";
 const refreshEditor = WBBoard.refreshEditor?.($("board-refresh-settings"), () => { edited = true; });
 const navEditor = WBBoard.navigationOrderEditor?.($("nav-order-settings"), () => { edited = true; });
@@ -574,7 +574,7 @@ function paintModelPicker(view, wanted, wasOpen) {
   if (!pick || !host) return;
   modelLocale = uiLocale();
   pick.value = wanted;
-  const picker = WBBoard.picker(pick, WBBoard.modelChoices(view?.models?.intl?.models, wanted), () => { edited = true; });
+  const picker = WBBoard.picker(pick, WBBoard.modelChoices(view?.intlModels, wanted), () => { edited = true; });
   if (wasOpen) picker.open = true;
   host.replaceChildren(picker);
 }

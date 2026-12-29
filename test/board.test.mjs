@@ -268,22 +268,22 @@ test("page snapshot carries no credentials and repeating the last request does n
   assert.equal(readJSON(join(dir, "config.json")).enabled, false);
   assert.match(readFileSync(pageFile, "utf8"), /"id":"a1"/, "duplicate delivery repairs the receipt, not the action");
   assert.match(runner.pageRequest({ id: "a2", action: "pause", at: Date.now() - 3600_000 }).error, /过期/);
-  assert.match(runner.pageRequest({ id: "a3", action: "checkin", at: Date.now() }).error, /无效的操作/);
+  assert.match(runner.pageRequest({ id: "a3", action: "not-a-real-action", at: Date.now() }).error, /无效的操作/);
 
   // Settings saved from Magpie's page, for installs whose local panel can't be reached.
   writeJSON(join(dir, "config.json"), { ...runner.config(), proxy: "http://user:secret@proxy.example:8080" });
-  assert.deepEqual(runner.boardView().settings, { boardAuto: true, boardBalance: true, boardUsage: true, boardActivity: true, navOrder: ["board", "usage", "accounts", "tasks", "schedule", "models"], timezone: "Asia/Shanghai", spread: 10, proxy: "http://***@proxy.example:8080", intlProxy: "", intlWebModel: "auto", intlWeb: true, campaignApp: false, skillShare: true, buddyAuto: false, concurrency: 1, tasksCacheTtl: 20, progressCacheHours: 6 });
+  assert.deepEqual(runner.boardView().settings, { boardAuto: true, boardBalance: true, boardUsage: true, boardActivity: true, navOrder: ["board", "usage", "accounts", "tasks", "schedule"], timezone: "Asia/Shanghai", spread: 10, proxy: "http://***@proxy.example:8080", intlProxy: "", intlWebModel: "auto", intlWeb: true, campaignApp: false, skillShare: true, buddyAuto: false, concurrency: 1, tasksCacheTtl: 20, progressCacheHours: 6 });
   assert.ok(!JSON.stringify(runner.boardView()).includes("secret"));
   const schedules = { daily: ["08:30"], tasks: ["08:40", "20:40"], sweep: ["10:20", "22:20"], night: [] };
   assert.equal(runner.pageRequest({ id: "c1", action: "config", at: Date.now(), config: { schedules, spread: 5, timezone: "Asia/Shanghai", proxy: "http://***@proxy.example:8080" } }).ok, true);
   const saved = readJSON(join(dir, "config.json"));
-  assert.deepEqual(saved.schedules, schedules);
+  assert.deepEqual(saved.schedules, { checkin: ["09:05"], ...schedules });
   assert.equal(saved.spread, 5);
   assert.equal(saved.proxy, "http://user:secret@proxy.example:8080", "a masked proxy sent back keeps the saved one");
   runner.pageRequest({ id: "c2", action: "config", at: Date.now(), config: { proxy: "" } });
   assert.equal(readJSON(join(dir, "config.json")).proxy, "");
   assert.match(runner.pageRequest({ id: "c3", action: "config", at: Date.now(), config: { schedules: { ...schedules, daily: ["25:00"] } } }).error, /HH:MM/);
-  assert.deepEqual(readJSON(join(dir, "config.json")).schedules, schedules, "a refused change saves nothing");
+  assert.deepEqual(readJSON(join(dir, "config.json")).schedules, { checkin: ["09:05"], ...schedules }, "a refused change saves nothing");
   // WorkBuddy AI's own proxy: masked round-trip, direct, and clearing.
   writeJSON(join(dir, "config.json"), { ...runner.config(), intlProxy: "http://alice:secret@intl.example:8080" });
   assert.equal(runner.boardView().settings.intlProxy, "http://***@intl.example:8080");
@@ -297,8 +297,8 @@ test("page snapshot carries no credentials and repeating the last request does n
   // WorkBuddy AI's own times and its web conversation's model.
   const intlSchedules = { daily: ["09:30"], web: ["11:00"] };
   assert.equal(runner.pageRequest({ id: "c4", action: "config", at: Date.now(), config: { schedules, intlSchedules, intlWebModel: "hy3" } }).ok, true);
-  assert.deepEqual([readJSON(join(dir, "config.json")).intlSchedules, readJSON(join(dir, "config.json")).intlWebModel], [intlSchedules, "hy3"]);
-  assert.deepEqual(runner.boardView().intlSchedules, intlSchedules);
+  assert.deepEqual([readJSON(join(dir, "config.json")).intlSchedules, readJSON(join(dir, "config.json")).intlWebModel], [{ checkin: ["09:08"], ...intlSchedules }, "hy3"]);
+  assert.deepEqual(runner.boardView().intlSchedules, { checkin: ["09:08"], ...intlSchedules });
   assert.match(runner.pageRequest({ id: "c5", action: "config", at: Date.now(), config: { intlSchedules: { ...intlSchedules, web: ["7:5"] } } }).error, /HH:MM/);
   assert.match(runner.pageRequest({ id: "c6", action: "config", at: Date.now(), config: { intlSchedules: { daily: [] } } }).error, /类别无效/);
 });
@@ -354,7 +354,7 @@ function heartbeatFixture(t) {
   return { dir, authFile, login };
 }
 
-test("balance and deductions keep their cadence while history and catalogs have separate refresh periods", async t => {
+test("balance and deductions keep their cadence while history has its own refresh period and China catalogs are not read", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-29T04:00:00Z") });
   const { dir } = heartbeatFixture(t), calls = { balance: 0, deductions: 0, history: 0, models: 0 };
   const row = (requestId, credit, requestTime) => ({ requestId, credit, model: "glm", requestTime, input: "not for the board" });
@@ -371,8 +371,7 @@ test("balance and deductions keep their cadence while history and catalogs have 
   const runner = new Runner(dir, { gap: 0, fetcher });
   const view = () => runner.boardView(), refresh = () => runner.refreshBoard(3 * 60_000);
   await refresh();
-  const firstModels = view().models.at;
-  assert.deepEqual(calls, { balance: 1, deductions: 0, history: 1, models: 1 });
+  assert.deepEqual(calls, { balance: 1, deductions: 0, history: 1, models: 0 });
   t.mock.timers.tick(60_000);
   await runner.heartbeat();
   assert.deepEqual(view().accounts[0].usage.recent.map(r => r.credit), [2, 1, 3], "new deductions merge with the 7-day list without duplicating the overlap");
@@ -381,20 +380,20 @@ test("balance and deductions keep their cadence while history and catalogs have 
 
   t.mock.timers.tick(2 * 60_000);
   await refresh();
-  assert.deepEqual(calls, { balance: 2, deductions: 1, history: 1, models: 1 });
+  assert.deepEqual(calls, { balance: 2, deductions: 1, history: 1, models: 0 });
   assert.equal(view().accounts[0].balance.balance, 2);
   assert.deepEqual(view().accounts[0].usage.recent.map(r => r.credit), [2, 1, 3]);
-  assert.equal(view().models.at, firstModels);
+  assert.deepEqual(view().intlModels, []);
   t.mock.timers.tick(12 * 60_000);
   await refresh();
-  assert.deepEqual(calls, { balance: 3, deductions: 1, history: 2, models: 1 });
+  assert.deepEqual(calls, { balance: 3, deductions: 1, history: 2, models: 0 });
   assert.equal(view().accounts[0].usage.credit, 6);
   t.mock.timers.tick(15 * 60_000);
   await refresh();
-  assert.deepEqual(calls, { balance: 4, deductions: 1, history: 3, models: 2 });
+  assert.deepEqual(calls, { balance: 4, deductions: 1, history: 3, models: 0 });
 });
 
-test("history refreshes at local midnight and cached history and models do not follow a reused login slot", async t => {
+test("history refreshes at local midnight and cached history does not follow a reused login slot", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-29T15:57:00Z") });
   const { dir, authFile, login } = heartbeatFixture(t), histories = [], catalogs = [];
   const fetcher = async (url, options) => {
@@ -413,21 +412,21 @@ test("history refreshes at local midnight and cached history and models do not f
   t.mock.timers.tick(3 * 60_000);
   await refresh();
   assert.deepEqual(histories, ["2026-10-29 23:59:59", "2026-10-30 23:59:59"]);
-  assert.deepEqual(catalogs, ["u1"]);
+  assert.deepEqual(catalogs, []);
   assert.equal(runner.boardView().accounts[0].usage.days.at(-1).date, "2026-10-30");
 
   writeJSON(authFile, { workbuddy: { ...login, uid: "u2" } });
   await refresh();
-  const { accounts, models } = runner.boardView();
+  const { accounts } = runner.boardView();
   assert.deepEqual(histories, ["2026-10-29 23:59:59", "2026-10-30 23:59:59", "2026-10-30 23:59:59"]);
-  assert.deepEqual(catalogs, ["u1", "u2"]);
+  assert.deepEqual(catalogs, []);
   assert.deepEqual(accounts.map(a => [a.id, a.usage.recent.map(r => r.credit)]), [["cn:u2", [2]]]);
-  assert.deepEqual(models.cn.models.map(m => m.id), ["u2"]);
+  assert.deepEqual(runner.boardView().intlModels, []);
 
   writeJSON(authFile, {});
   await refresh();
   assert.deepEqual(runner.boardView().accounts, []);
-  assert.equal(runner.boardView().models.cn, undefined);
+  assert.deepEqual(runner.boardView().intlModels, []);
 });
 
 test("a stalled heartbeat cannot roll back a refreshed board or republish its stale deductions", { timeout: 3000 }, async t => {
@@ -951,7 +950,7 @@ test("paused activity and usage sections keep their previous data intact", async
   assert.equal(row0.streak.days, 5);
   assert.equal(row0.checkin.outcome, "claimed");
   assert.equal(runner.board.accounts[0].checkinUpstream.checked, true);
-  assert.ok(initial.models?.cn);
+  assert.equal(initial.models, undefined);
 
   calls.length = 0;
   runner.updateConfig({ boardActivity: false });

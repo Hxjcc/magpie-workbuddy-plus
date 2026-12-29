@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { catalog, creditsOf, enterpriseModels, intlModels, reasoningOf } from "../models.mjs";
+import { catalog, creditsOf, intlModels, reasoningOf } from "../models.mjs";
 import { pickModel, fallback } from "../webagent.mjs";
 
 test("automatic selection never treats an expired cached discount as free", () => {
@@ -78,13 +78,6 @@ test("each model's own reasoning levels read as its config lists them", () => {
   assert.equal(reasoningOf({ id: "default-model" }), null);
   const list = catalog({ agents: [{ name: "cli", models: ["a", "b"] }], models: [{ id: "a", reasoning: { defaultEffort: "max", supportedEfforts: ["low", "max"] } }, { id: "b" }] }, now);
   assert.deepEqual(list.map(m => m.reasoning), [{ levels: ["low", "max"], default: "max", off: false }, null]);
-});
-
-test("an enterprise's list is read with its own login, no plan in the way", async () => {
-  const asked = [];
-  const client = { account: { name: "企业号" }, request: async path => { asked.push(path); return config; } };
-  const got = await enterpriseModels(client, now);
-  assert.deepEqual([got.account, got.plan, got.models.length, asked], ["企业号", { name: "企业", paid: true }, 7, ["/v3/config"]]);
 });
 
 test("the standard model keeps the shared name when the variant comes first", () => {

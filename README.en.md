@@ -3,8 +3,8 @@
 # WorkBuddy Plus
 
 **A third-party companion to Magpie's official WorkBuddy plugin (WorkBuddy China and WorkBuddy AI)**<br>
-Plus uses the sign-in state saved by the official plugin, so you don't need to sign in again. The official plugin still handles sign-in, session renewal, model API forwarding, and daily check-ins for both versions.<br>
-Plus provides a multi-account dashboard, growth tasks, Buddy travel, login-streak rewards, and scheduling.
+Plus uses the sign-in state saved by the official plugin, so you don't need to sign in again. The official plugin handles sign-in, session renewal, and model API forwarding; this branch also runs daily check-ins for both versions itself (direct connection, desktop headers, slot catch-up).<br>
+Plus provides a multi-account dashboard, growth tasks, Buddy travel, login-streak rewards, daily check-in, and scheduling.
 
 [![Tests](https://github.com/sabercomo/magpie-workbuddy-plus/actions/workflows/test.yml/badge.svg)](https://github.com/sabercomo/magpie-workbuddy-plus/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
@@ -135,7 +135,7 @@ Keep it running and start the schedules in the panel. Starting it at boot is up 
 
 ## Features
 
-- **Automatic tasks:** China runs growth tasks, Buddy travel and streak rewards. WorkBuddy AI has its own schedule for activity and streak rewards. Magpie handles daily check-in for both versions.
+- **Automatic tasks:** China runs growth tasks, Buddy travel and streak rewards. WorkBuddy AI has its own schedule for activity and streak rewards. This branch runs daily check-in for both editions itself (`schedules.checkin` / `intlSchedules.checkin`).
 - **Multi-account board:** Check credit balances, expiry dates and 7-day usage together. Personal credits and enterprise allowances stay separate.
 - **Tasks and account health:** In Tasks, see progress for China personal accounts, run individual tasks or claim rewards. In Accounts & health, diagnose, retry or pause an account's tasks.
 - **Model catalog:** See the models available to China, WorkBuddy AI and enterprise accounts, with their reasoning levels, context sizes and credit multipliers.
@@ -198,7 +198,7 @@ flowchart LR
 | Buddy blind boxes | Opening manually in Tasks **spends growth energy**. Automatic opening after travel is off by default. If enabled, it opens once when Buddy is idle and eligible to depart. |
 | Blind box checks | Both modes check travel state and skip while in transit, awaiting a reward or unsure of the state. A confirmed account without Buddy can open its first box. Tasks shows which accounts are traveling or awaiting a reward and excludes them from bulk opening. |
 | Growth draws and physical prizes | Run history records prize names. A physical prize or address flag prompts you to enter shipping details in the Growth Center and links to the record. It stays visible while the record is retained; response fields need live-account verification. |
-| Daily check-in | Magpie claims it. The plugin reads `checkin-activity-status` to verify and uses the newer same-day record. |
+| Daily check-in | Claimed by Plus directly with desktop request headers (`schedules.checkin` default `09:05`, `intlSchedules.checkin` default `09:08`), stored in `state.checkins`. When Plus has no check-in slot for a build, the board falls back to Magpie's official record and switch. |
 | Night-owl task | Runs inside 23:00–08:00 of the configured task time zone, at most one report per account per day. A morning slot (such as `01:01`) runs in that date's early morning, never at 23:00 on the preceding evening. If upstream has not issued `black_cat` yet, the run is marked pending retry rather than succeeded and retries inside the night window on the usual slot rules (15-minute cooldown, up to 3 attempts). |
 
 The automatic switches for skill sharing, campaign App chats and blind boxes are in Settings › Tasks & conversation.
@@ -307,6 +307,7 @@ Edit each version's times in Settings; clearing a kind's slots disables that kin
 
 | Time | China | WorkBuddy AI |
 | --- | --- | --- |
+| 09:05 / 09:08 | Daily check-in (09:05) | Daily check-in (09:08) |
 | 01:01 | Night-owl task | — |
 | 09:01, 21:01 | Activity, Buddy travel, streak rewards | Activity, streak rewards |
 | 09:11, 21:11 | Growth tasks | — |

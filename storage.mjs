@@ -6,7 +6,7 @@ import { envLocale, error, cleanParams, text as translate } from "./i18n.mjs";
 
 export const dataDir = process.env.WORKBUDDY_PLUS_DIR || join(homedir(), ".config", "workbuddy-plus");
 export const magpieDir = process.env.WORKBUDDY_PLUS_MAGPIE_DIR || join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "magpie");
-export const navigationTabs = Object.freeze(["board", "usage", "accounts", "tasks", "schedule", "models"]);
+export const navigationTabs = Object.freeze(["board", "usage", "accounts", "tasks", "schedule"]);
 const completeNavOrder = value => {
   const keys = new Set(Array.isArray(value) ? value.filter(k => navigationTabs.includes(k)) : []);
   return [...keys, ...navigationTabs.filter(k => !keys.has(k))];
@@ -48,6 +48,7 @@ export const defaults = {
   // 01, so scheduled work does not start on the hour. Entries that need their
   // own place keep 10 minutes between them.
   schedules: {
+    checkin: ["09:05"],
     daily: ["09:01", "21:01"],
     tasks: ["09:11", "21:11"],
     sweep: ["10:01", "22:11"],
@@ -55,6 +56,7 @@ export const defaults = {
   },
   // No growth-task slot: WorkBuddy AI's tasks count real use of its client.
   intlSchedules: {
+    checkin: ["09:08"],
     daily: ["09:01", "21:01"],
     web: ["10:31"]
   },
@@ -280,9 +282,9 @@ export const newer = (a, b) => { const x = String(a).split(".").map(Number), y =
 // China's times, the web conversation at 10:30 unless activity was off.
 // Its growth-task slot (through 0.5.8) is dropped: it never had a task it could do.
 export function intlSchedules(config) {
-  if (config.intlSchedules) { const { tasks: _, ...kept } = withoutKeepalive(config.intlSchedules); return kept; }
+  if (config.intlSchedules) { const { tasks: _, ...kept } = withoutKeepalive(config.intlSchedules); return { checkin: [...defaults.intlSchedules.checkin], ...kept }; }
   const s = config.schedules || defaults.schedules;
-  return { daily: s.daily || [], web: s.daily?.length ? [...defaults.intlSchedules.web] : [] };
+  return { checkin: [...defaults.intlSchedules.checkin], daily: s.daily || [], web: s.daily?.length ? [...defaults.intlSchedules.web] : [] };
 }
 
 // Settings as they read now. Before 0.5.7 one switch ran both builds'
@@ -297,12 +299,14 @@ export function settle(config) {
 // Every kind of slot, the build it serves and what it runs. WorkBuddy AI's
 // kinds are prefixed, so their slots are their own.
 export const slotKinds = {
-  daily: { realm: "cn", actions: ["activity", "travel", "bonus"] },
+  checkin: { realm: "cn", actions: ["checkin"] },
+  daily: { realm: "cn", actions: ["activity", "tasks", "travel", "bonus", "sweep"] },
   tasks: { realm: "cn", actions: ["tasks"] },
   sweep: { realm: "cn", actions: ["sweep"] },
   night: { realm: "cn", actions: ["night"] },
   "intl-daily": { realm: "intl", actions: ["activity", "bonus"] },
-  "intl-web": { realm: "intl", actions: ["web"] }
+  "intl-web": { realm: "intl", actions: ["web"] },
+  "intl-checkin": { realm: "intl", actions: ["checkin"] }
 };
 // Whether WorkBuddy AI's schedule runs, for settings saved before it had a switch.
 export const intlOn = config => typeof config.intlEnabled === "boolean" ? config.intlEnabled : config.enabled === true && config.intl !== false;

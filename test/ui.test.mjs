@@ -214,7 +214,7 @@ test("panel runs selected accounts and saves deduplicated schedule times", async
   assert.equal(nodes.get("plugin-version").hidden, true, "no version is invented for a board without version data");
   assert.equal(saveButton.disabled, true);
   await polls.get(4000)(); await setImmediate();
-  assert.equal(nodes.get("schedule-fields").children.length, 4, "polling must not append a second set of domestic fields");
+  assert.equal(nodes.get("schedule-fields").children.length, 5, "polling must not append a second set of domestic fields");
   assert.equal(form.elements["schedule-daily"].readOnly, true);
   for (const oldStatus of [{ ...status, version: "0.7.10" }, { ...status, intlSchedules: undefined }, { ...status, config: { ...status.config, schedules: undefined } },
     { ...status, config: { ...status.config, schedules: { ...status.config.schedules, daily: null } } },
@@ -230,7 +230,7 @@ test("panel runs selected accounts and saves deduplicated schedule times", async
   await polls.get(4000)(); await setImmediate();
   assert.equal(saveButton.disabled, false);
   assert.equal(nodes.get("error").hidden, true);
-  assert.equal(nodes.get("schedule-fields").children.length, 4);
+  assert.equal(nodes.get("schedule-fields").children.length, 5);
   assert.equal(form.elements["schedule-daily"].readOnly, false);
   assert.equal(form.elements["intl-web"].value, defaults.intlSchedules.web.join(", "));
   board.version = "0.8.99";
@@ -255,7 +255,7 @@ test("panel runs selected accounts and saves deduplicated schedule times", async
   // Primary navigation tabs separate functional modules from board view modes.
   const navTabs = [];
   (function walk(n) { if (typeof n === "string" || n.inert) return; if (n.dataset?.tab) navTabs.push(n.dataset.tab); (n.children || []).forEach(walk); })(nodes.get("board"));
-  assert.deepEqual(navTabs, ["board", "accounts", "tasks", "schedule", "models"]);
+  assert.deepEqual(navTabs, ["board", "accounts", "tasks", "schedule"]);
   assert.equal(bodyEl.dataset.wbTab, "board");
 
   context.WBBoard.goTab("schedule");
@@ -578,21 +578,12 @@ test("panel runs selected accounts and saves deduplicated schedule times", async
   button(nodes.get("board"), "小组件").onclick();
   assert.match(text(nodes.get("board")), /即将作废 明天 120 积分[\s\S]*今日 0\/2 完成[\s\S]*签到 1\/1[\s\S]*猫猫 1 只在咖啡馆\s+国内测试 · 约 \d\d:\d\d 归来\s+能量 30[\s\S]*成长任务 1\/3[\s\S]*关注公众号 需手动\s+连登 8 天/);
 
-  // Models tab
-  findNode(nodes.get("board"), n => n.dataset?.tab === "models").onclick();
-  assert.equal(bodyEl.dataset.wbTab, "models");
-  assert.match(text(nodes.get("board")), /国内版 5[\s\S]*国际版 3[\s\S]*你现在能用 全部 5 个 不开会员也能用；1 个高峰时会员优先[\s\S]*正在优惠 3 个模型 限时免费 1 · 夜间折扣 2[\s\S]*最省积分 Hy3 免费 其次 DeepSeek-V4.1-Flash ×0.11[\s\S]*全部用户可用模型：5[\s\S]*Auto 默认[\s\S]*auto[\s\S]*256K\s+随任务浮动[\s\S]*GLM-5.2 夜间折扣[\s\S]*×0.79 23:00–07:50 ×0.50[\s\S]*GLM-5.3 订阅优先[\s\S]*DeepSeek-V4.1-Flash 夜间折扣[\s\S]*×0.11\s+非高峰 约 ×0.06/);
-  assert.match(text(nodes.get("board")), /推理档位[\s\S]*auto\s+—\s+256K[\s\S]*glm-5.2\s+high\s+xhigh\s+可关/);
-  assert.match(text(nodes.get("board")), /企业 2\s+国内版 5\s+国际版 3/);
-  button(nodes.get("board"), "企业 2").onclick();
-  assert.match(text(nodes.get("board")), /企业账号 企业号 模型由企业配置决定[\s\S]*企业账号读到的列表[\s\S]*Kimi-K3.1-Pro[\s\S]*low\s+high\s+max[\s\S]*Kimi-K2.5[\s\S]*medium\s+固定/);
-  button(nodes.get("board"), "国际版 3").onclick();
-  assert.match(text(nodes.get("board")), /你现在能用 2 个模型 共 3 个，另外 1 个是 Pro-only[\s\S]*国际版账号 Free 计划 abroad · 升级 Pro 才能用全部[\s\S]*最省积分 Deepseek-V4.1-Flash ×0.03[\s\S]*Free 用户可用模型：2[\s\S]*Primary[\s\S]*×3.31[\s\S]*Pro-only 模型：1[\s\S]*GPT-6-Luna Pro/);
+  assert.ok(!findNode(nodes.get("board"), n => n.dataset?.tab === "models"), "the Models tab is removed");
 
   // Schedule & Logs tab
   findNode(nodes.get("board"), n => n.dataset?.tab === "schedule").onclick();
   assert.equal(bodyEl.dataset.wbTab, "schedule");
-  assert.match(text(nodes.get("board")), /今日定时 · 每天 4 次\s+下一次 21:00 国内版 活跃 · 旅行 · 福利[\s\S]*国内版\s+运行中\s+09:00 完成[\s\S]*09:10 失败 成长任务[\s\S]*21:00 下一次[\s\S]*国际版\s+已暂停\s+10:30 已暂停 网页会话/);
+  assert.match(text(nodes.get("board")), /今日定时 · 每天 4 次\s+下一次 21:00 国内版 日常综合[\s\S]*国内版\s+运行中\s+09:00 完成[\s\S]*09:10 失败 成长任务[\s\S]*21:00 下一次[\s\S]*国际版\s+已暂停\s+10:30 已暂停 网页会话/);
   const scheduleCard = time => findNode(nodes.get("board"), n => n.className?.split(" ").includes("wb-slot") && n.children[0]?.children[0]?.textContent === time);
   assert.equal(scheduleCard("09:10").children[0].children[1].title, "本时段已执行 2 次，最多 3 次（含首次）");
   const oldSlot = board.today.slots.find(s => s.at === "09:10");
@@ -794,7 +785,7 @@ test("magpie page wires board tabs, task actions, schedule pill and settings", a
   nodes.get("sync-accounts").querySelectorAll = selector => nodes.get("sync-accounts").children
     .flatMap(label => label.children.filter(child => child.type === "checkbox" && (selector !== "input:checked" || child.checked)));
   const form = nodes.get("settings-form");
-  form.elements = Object.fromEntries(["daily", "tasks", "sweep", "night", "intl-daily", "intl-web", "intl-model", "intl-web-on", "campaign-app", "skill-share", "buddy-auto", "spread", "timezone", "proxy", "intlProxy"].map(k => [k, new Element("input")]));
+  form.elements = Object.fromEntries(["checkin", "daily", "tasks", "sweep", "night", "intl-checkin", "intl-daily", "intl-web", "intl-model", "intl-web-on", "campaign-app", "skill-share", "buddy-auto", "spread", "timezone", "proxy", "intlProxy"].map(k => [k, new Element("input")]));
   form.reportValidity = () => true;
   const bodyEl = new Element("body"), head = new Element("head");
   head.append = script => {
@@ -898,11 +889,12 @@ test("magpie page wires board tabs, task actions, schedule pill and settings", a
   assert.equal(nodes.get("plugin-version").textContent, `v${view.version}`, "the sidebar uses the running version in the snapshot");
   assert.equal(saveButton.disabled, false);
   assert.equal(nodes.get("note").hidden, true);
+  assert.match(readFileSync(new URL("../page/index.html", import.meta.url), "utf8"), /name="intl-checkin"/);
   for (const file of ["../page/index.html", "../public/index.html"]) {
-    assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /intl-checkin|intlCheckin|国际版签到/);
+    assert.match(readFileSync(new URL(file, import.meta.url), "utf8"), /data-action="checkin"/);
   }
   assert.doesNotThrow(() => vm.runInContext("fill(globalThis.WBPLUS)", context));
-  assert.equal(vm.runInContext('Object.hasOwn(readSettings(syncForm), "intlCheckin")', context), false);
+  assert.equal(vm.runInContext('Array.isArray(readSettings(syncForm).intlSchedules.checkin)', context), true);
 
   assert.equal(nodes.get("sched-pill").textContent, "定时运行中 · 下次 21:10");
   for (const file of ["../page/index.html", "../public/index.html"]) assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /打开本机面板|使用说明|仅本机访问|后台自动更新|<footer\b/);
